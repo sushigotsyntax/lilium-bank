@@ -1,0 +1,6 @@
+{% extends "base.html" %}{% block body %}
+<p class="mono">{{ account.iban }} · BIC {{ account.bic }}</p><h1>{{ account.balance.amount_minor|eur }}</h1>
+<p>Derived balance · available {{ account.available_balance.amount_minor|eur }}</p>
+<section class="card tbl"><table><tr><th>When</th><th>Entry</th><th>Narrative</th><th>Amount</th></tr>
+{% for p in postings %}<tr><td class="mono">{{ p.booking_timestamp[:10] }}</td><td>{{ p.entry_type }}</td><td>{{ p.narrative }}</td><td>{{ p.amount_minor|eur }}</td></tr>{% endfor %}
+</table></section>{% endblock %}

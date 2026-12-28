@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% block body %}
+<h1>Transfer</h1><p class="note">external fee is a visible €0.50 posting ✎</p>
+{% if error %}<p class="err">{{ error }}</p>{% endif %}
+{% if result %}<p class="ok">Transfer #{{ result.transfer_id }} · {{ result.state }} · {{ result.amount.amount_minor|eur }}{% if result.fee_minor %} · fee {{ result.fee_minor|eur }}{% endif %}</p>{% endif %}
+<form class="card" method="post" action="/transfer"><input type="hidden" name="idem" value="{{ idem }}">
+<label>From</label><select name="debtor">{% for a in accounts %}<option value="{{ a.account_id }}">{{ a.account_type }} · {{ a.iban }} · {{ a.balance.amount_minor|eur }}</option>{% endfor %}</select>
+<label>Kind</label><select name="kind"><option value="internal">Internal (own Lilium account)</option><option value="external">External SEPA-style</option></select>
+<label>To own account (internal)</label><select name="creditor">{% for a in accounts %}<option value="{{ a.account_id }}">{{ a.account_type }} · {{ a.iban }}</option>{% endfor %}</select>
+<label>Creditor name (external)</label><input name="creditor_name">
+<label>Creditor IBAN (external)</label><input name="creditor_iban" placeholder="DE89370400440532013000">
+<label>Amount EUR</label><input name="amount" inputmode="decimal" required>
+<label>Remittance</label><input name="remittance">
+<p><button class="btn">Send</button></p></form>{% endblock %}

@@ -1,0 +1,21 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}Lilium Bank{% endblock %}</title><style>
+*{box-sizing:border-box}body{margin:0;background:#FFF8EC;color:#141B34;font-family:Archivo,system-ui,sans-serif;overflow-x:clip}
+header{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;justify-content:space-between;padding:1rem clamp(1rem,4vw,3rem);border-bottom:1.5px solid #141B34;background:#FFF8EC;position:sticky;top:0}
+.logo{font-weight:800;letter-spacing:.14em}.logo span{color:#7C6BD9}nav a{color:#141B34;margin-left:1rem;text-underline-offset:4px;text-decoration-color:#B9A7E6;text-decoration-thickness:2px}
+main{max-width:960px;margin:auto;padding:clamp(1rem,4vw,3rem)}h1{font-size:clamp(2rem,6vw,3.4rem);line-height:1.02;margin:.4rem 0}
+.mono{font-family:"IBM Plex Mono",monospace;font-size:.82rem}.note{font-family:Caveat,cursive;font-size:1.3rem;color:#7C6BD9}
+.card{background:#fff;border:1.5px solid #141B34;border-radius:16px;padding:1.1rem;margin:1rem 0;box-shadow:4px 4px 0 #E4DBF7;min-width:0;overflow-wrap:anywhere}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:1rem}
+.btn{display:inline-block;background:#141B34;color:#FFF8EC;border:0;border-radius:999px;padding:.65rem 1.1rem;cursor:pointer;text-decoration:none}
+.btn.alt{background:#E4DBF7;color:#141B34}label{display:block;margin:.8rem 0 .3rem;font-weight:600}
+input,select{width:100%;padding:.65rem;border:1.5px solid #141B34;border-radius:10px;background:#fff}
+table{width:100%;border-collapse:collapse}.tbl{overflow-x:auto}td,th{padding:.55rem;border-bottom:1px solid #E4DBF7;text-align:left}
+footer{background:#141B34;color:#FFF8EC;padding:1.4rem clamp(1rem,4vw,3rem);margin-top:3rem}
+.pill{display:inline-block;background:#E4DBF7;border-radius:999px;padding:.2rem .7rem}.err{background:#FFE3EC;padding:1rem;border-radius:12px}.ok{background:#DFF5EA;padding:1rem;border-radius:12px}
+</style></head><body>
+<header><div class="logo">LILIUM <span>BANK</span> <span class="mono">LILMDEFFXXX</span></div>
+<nav><a href="/">accounts</a><a href="/transfer">transfer</a><a href="/api/v1/health">api health</a><a href="/logout">logout</a></nav></header>
+<main>{% block body %}{% endblock %}</main>
+<footer><strong>Manvi Singh · aka Sushi</strong><div class="mono">© 2026 Manvi Singh · Fictional bank, synthetic data only; Lily supervises quality.</div></footer>
+</body></html>

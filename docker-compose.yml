@@ -1,0 +1,12 @@
+# Dev shape. Redis is a placeholder for the decided stack (cache/session
+# later); the app does not use it yet — stated honestly, not faked.
+services:
+  app:
+    build: .
+    ports: ["8080:8080"]
+    environment: {LILIUM_DB: /data/lilium.db}
+    volumes: ["lilium-data:/data"]
+  redis:
+    image: redis:7-alpine
+    profiles: ["full-stack"]
+volumes: {lilium-data: {}}

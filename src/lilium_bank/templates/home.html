@@ -1,0 +1,12 @@
+{% extends "base.html" %}{% block body %}
+<p class="mono">FICTIONAL BANK · SYNTHETIC DATA · SQLITE DEMO ADAPTER (ORACLE IS TARGET)</p>
+<h1>Banking, modelled properly.</h1><p class="note">double-entry or it didn't happen ✎</p>
+<p>Every balance is derived from immutable postings. Trial balance: <span class="pill mono">{{ trial }} minor units</span></p>
+{% if not logged_in %}<p><a class="btn" href="/login">Demo login as Lily Luu</a></p>
+{% else %}<div class="grid">{% for a in accounts %}<section class="card"><p class="mono">{{ a.account_type|upper }} · {{ a.status }}</p>
+<h2>{{ a.balance.amount_minor|eur }}</h2><p class="mono">{{ a.iban }}<br>BIC {{ a.bic }}</p>
+<p>Available {{ a.available_balance.amount_minor|eur }} · overdraft limit {{ a.overdraft_limit_minor|eur }}</p>
+<a class="btn alt" href="/accounts/{{ a.account_id }}">View postings</a></section>{% endfor %}</div>
+<p><a class="btn" href="/transfer">Make a transfer</a></p>
+<form method="post" action="/demo/reset"><button class="btn alt">Reset demo data</button></form>{% endif %}
+{% endblock %}

@@ -1,0 +1,33 @@
+
+"""Repository adapter interface. SQLite demo adapter implements the same
+logical model as Oracle target (ADR 0003); service layer depends only on
+this interface, so OracleRepository can replace it without rule changes."""
+import sqlite3, threading
+SCHEMA="""
+CREATE TABLE IF NOT EXISTS customer(customer_id INTEGER PRIMARY KEY,customer_number TEXT UNIQUE,legal_name TEXT,email TEXT,status TEXT,kyc_status TEXT,created_at TEXT);
+CREATE TABLE IF NOT EXISTS kyc_check(kyc_check_id INTEGER PRIMARY KEY,customer_id INTEGER,check_type TEXT,result TEXT,evidence_reference TEXT,decided_by TEXT,decided_at TEXT);
+CREATE TABLE IF NOT EXISTS account(account_id INTEGER PRIMARY KEY,account_number TEXT UNIQUE,iban TEXT UNIQUE,bic TEXT DEFAULT 'LILMDEFFXXX',account_type TEXT,currency TEXT,status TEXT,overdraft_limit_minor INTEGER DEFAULT 0,opened_at TEXT);
+CREATE TABLE IF NOT EXISTS account_holder(account_id INTEGER,customer_id INTEGER,role TEXT,PRIMARY KEY(account_id,customer_id));
+CREATE TABLE IF NOT EXISTS journal_entry(entry_id INTEGER PRIMARY KEY,entry_type TEXT,value_date TEXT,booking_timestamp TEXT,correlation_id TEXT,reverses_entry_id INTEGER,narrative TEXT);
+CREATE TABLE IF NOT EXISTS posting(posting_id INTEGER PRIMARY KEY,entry_id INTEGER,account_id INTEGER,amount_minor INTEGER,currency TEXT,sequence_no INTEGER,UNIQUE(entry_id,sequence_no));
+CREATE TABLE IF NOT EXISTS transfer(transfer_id INTEGER PRIMARY KEY,transfer_type TEXT,debtor_account_id INTEGER,creditor_account_id INTEGER,creditor_iban TEXT,creditor_name TEXT,amount_minor INTEGER,fee_minor INTEGER DEFAULT 0,currency TEXT,remittance_information TEXT,end_to_end_reference TEXT,state TEXT,reason_code TEXT,journal_entry_id INTEGER,reverses_transfer_id INTEGER,correlation_id TEXT,created_at TEXT);
+CREATE TABLE IF NOT EXISTS idempotency_key(actor_id TEXT,idempotency_key TEXT,request_hash TEXT,transfer_id INTEGER,created_at TEXT,PRIMARY KEY(actor_id,idempotency_key));
+CREATE TABLE IF NOT EXISTS audit_log(audit_id INTEGER PRIMARY KEY,occurred_at TEXT,actor_type TEXT,actor_id TEXT,action TEXT,entity_type TEXT,entity_id TEXT,before_state TEXT,after_state TEXT,correlation_id TEXT,detail TEXT);
+"""
+class SqliteRepository:
+    adapter_name="sqlite-demo"
+    def __init__(self,path=":memory:"):
+        self.conn=sqlite3.connect(path,check_same_thread=False);self.conn.row_factory=sqlite3.Row
+        self.lock=threading.RLock();self.conn.executescript(SCHEMA);self.conn.commit()
+    def execute(self,sql,args=()):
+        with self.lock:
+            cur=self.conn.execute(sql,args);self.conn.commit();return cur
+    def one(self,sql,args=()):
+        with self.lock: return self.conn.execute(sql,args).fetchone()
+    def all(self,sql,args=()):
+        with self.lock: return self.conn.execute(sql,args).fetchall()
+    def reset(self):
+        with self.lock:
+            for t in ["posting","journal_entry","transfer","idempotency_key","audit_log","account_holder","account","kyc_check","customer"]:
+                self.conn.execute(f"DELETE FROM {t}")
+            self.conn.commit()

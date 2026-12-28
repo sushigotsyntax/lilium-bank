@@ -1,0 +1,75 @@
+# Lilium Bank — Roadmap
+
+> Fictional bank, synthetic data only. Vertical slices: each slice is a
+> working, demonstrable bank behaviour end to end, not a horizontal layer.
+> A slice is done when its exit criteria are met and evidenced, not when
+> the code merely exists.
+
+## Slice 0 — Requirements and architecture (this document set)
+
+**Scope:** requirements, architecture, data model, API sketch, test
+strategy, ADRs 0001–0005, Oracle DDL sketch. No application code.
+
+**Exit criteria**
+- [x] Documents reviewed by the product owner; open decisions in
+  requirements §8 answered or explicitly deferred.
+- [ ] Repository created on GitHub (private) and documents pushed.
+
+## Slice 1 — Foundation: customers, accounts, ledger, internal transfers
+
+**Scope:** LIL-FR-01–03, 05–07, 09–12, 14–16; LIL-NFR-01–05, 09.
+Bottle + Jinja2 UI, service layer, Oracle repository + SQLite demo adapter,
+PL/SQL posting package, seeded Lily Luu, structured logging, audit log,
+QAlytics evidence loop wired in CI.
+
+**Exit criteria**
+- Internal transfer works end to end in Docker/Oracle and in the demo
+  adapter; postings balance; replay/conflict idempotency proven by tests.
+- Trial balance zero on seed data; statement equation holds for seeded
+  postings.
+- Traceability covers 100% of slice-1 `M` requirements; QAlytics gate
+  READY or CONDITIONAL-with-reason in release notes.
+- Demo joins Sushi Labs labelled honestly (fictional, synthetic, SQLite
+  adapter, reset policy stated).
+
+## Slice 2 — External SEPA-style transfers and statements
+
+**Scope:** LIL-FR-04, 08, 17–22, 25–26. Lifecycle with simulation hook,
+suspense accounting, returns with reason codes, cut-offs, camt.053-flavoured
+statement export, pacs.008-shaped message export validated by MXscope in CI.
+
+**Exit criteria**
+- Queued → settled and queued → returned paths both demonstrated with
+  balanced postings at every step (suspense never left dangling).
+- MXscope validates generated XML with zero findings under the SEPA profile.
+- Revisit repo public/private and licence at slice exit (requirements §8.6).
+
+## Slice 3 — Standing orders, ops tooling, reconciliation
+
+**Scope:** LIL-FR-13, 23, 27. Batch execution with explicit failure/retry
+policy, held-transfer release, audit search, trial-balance report.
+
+**Exit criteria**
+- A standing order executes, fails for insufficient funds, and reports the
+  failure with a reason — all three visible in UI, audit and logs.
+- Reconciliation report proves derived = cached (if cache exists) and
+  debits = credits, on demand.
+
+## Later modules (order to be decided, ADR 0005)
+
+1. **Open Banking module** (LIL-FR-30): consent/SCA/AIS/PIS over Lilium
+   data, tested by BankApiScope's framework. Berlin Group-inspired first;
+   UK shape as documented variant.
+2. **COBOL batch module** (LIL-FR-31): end-of-day batch with a file
+   contract against the Python core, golden-file tests, reconciliation.
+3. **Cards** (LIL-FR-28): issuance, authorisation holds, clearing.
+4. **Loans** (LIL-FR-29): disbursement, schedule, interest accrual —
+   interest method decision required first.
+5. **Direct debits** (LIL-FR-24): pain.008-shaped mandates, MXscope rules
+   as validation reference.
+
+Each later module gets its own requirements refinement and ADR before code,
+following the slice-0 pattern. Nothing in this list is promised on a date;
+the roadmap is an order of learning value, not a release calendar.
+
+© 2026 Manvi Singh. All rights reserved.

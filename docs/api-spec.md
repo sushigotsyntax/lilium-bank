@@ -1,0 +1,111 @@
+# Lilium Bank — API Specification (sketch)
+
+> Fictional bank, synthetic data only. This is a design sketch agreed before
+> implementation; slice 1 implements the endpoints marked slice 1 and the
+> OpenAPI document is generated/checked against the implementation then, in
+> the same honesty pattern as BankApiScope's spec-vs-mock test.
+
+## 1. Conventions
+
+- Base path `/api/v1`. JSON request/response bodies, UTF-8.
+- Money in JSON as an object, never a float:
+  `{"amount_minor": 12500, "currency": "EUR"}`. A decimal string field
+  (`"amount": "125.00"`) may be accepted on input and is converted exactly;
+  responses always carry minor units so clients cannot round-trip through
+  binary floating point.
+- Every request may carry `X-Correlation-ID`; the server generates one if
+  absent and always echoes it in the response header and in error bodies.
+  Correlation IDs appear in logs and audit rows (LIL-NFR-02/03).
+- Money-moving POSTs require `Idempotency-Key` (LIL-NFR-04, ADR 0004).
+- Authentication: session cookie for the web UI; the same endpoints accept
+  it for API clients in early slices. Token auth arrives with the Open
+  Banking module, not before it is needed.
+- Authorisation is role- and ownership-checked server-side on every route.
+  A customer can never read another customer's account by guessing an ID:
+  not-found and not-yours return the same 404 shape.
+
+## 2. Error model
+
+One error shape everywhere (BankApiScope taught this lesson; Lilium keeps it):
+
+```json
+{
+  "error": {
+    "code": "INSUFFICIENT_FUNDS",
+    "message": "Available balance is below the transfer amount.",
+    "reason_code": "AM04",
+    "correlation_id": "01J…",
+    "details": [{"field": "amount", "issue": "exceeds_available_balance"}]
+  }
+}
+```
+
+- `code`: stable machine code from the catalogue below.
+- `message`: human explanation, safe to show a customer, no internals.
+- `reason_code`: ISO-style external reason where one genuinely applies
+  (documented subset, not full code-list coverage).
+- HTTP status carries the class: 400 validation, 401 unauthenticated,
+  403 role-forbidden, 404 not found / not yours, 409 idempotency or state
+  conflict, 422 business-rule rejection, 429 rate limited, 500 with
+  correlation ID and no stack trace.
+
+Catalogue (initial): `VALIDATION_FAILED`, `UNAUTHENTICATED`, `FORBIDDEN`,
+`NOT_FOUND`, `IDEMPOTENCY_CONFLICT`, `ACCOUNT_FROZEN`, `ACCOUNT_CLOSED`,
+`INSUFFICIENT_FUNDS` (AM04), `LIMIT_EXCEEDED`, `INVALID_IBAN`,
+`KYC_NOT_VERIFIED`, `TRANSFER_STATE_CONFLICT`, `RATE_LIMITED`,
+`INTERNAL_ERROR`.
+
+## 3. Endpoints by slice
+
+### Slice 1 — customers, accounts, internal transfers
+
+| Method & path | Purpose | Notes |
+| --- | --- | --- |
+| `GET /api/v1/health` | Version, adapter (oracle/sqlite-demo), dependency status | Public; honest adapter label |
+| `POST /api/v1/customers` | Register customer | Ops role; starts KYC `pending` |
+| `GET /api/v1/customers/{id}` | Customer detail incl. KYC state | Self or ops/auditor |
+| `POST /api/v1/customers/{id}/kyc-decisions` | Record KYC decision | Ops; writes `kyc_check` + audit |
+| `POST /api/v1/accounts` | Open account | Verified customers only (LIL-FR-03) |
+| `GET /api/v1/accounts` | List own accounts with derived + available balance | Explains difference when holds exist |
+| `GET /api/v1/accounts/{id}` | Account detail, IBAN, BIC `LILMDEFFXXX` | |
+| `POST /api/v1/transfers/internal` | Create internal transfer | Idempotency-Key required; 201 with posting refs |
+| `GET /api/v1/transfers/{id}` | Transfer detail incl. state, reason, journal entry | |
+| `GET /api/v1/accounts/{id}/postings` | Posting history, paginated | Cursor pagination, stable ordering |
+
+### Slice 2 — external transfers and statements
+
+| Method & path | Purpose | Notes |
+| --- | --- | --- |
+| `POST /api/v1/transfers/external` | Initiate SEPA-style transfer | Lifecycle per LIL-FR-19; SLEV semantics |
+| `GET /api/v1/transfers?state=queued` | Ops queue view | Ops/auditor |
+| `POST /api/v1/transfers/{id}/simulate-settlement` | Demo/batch simulation hook | Clearly labelled simulation; ops role; disabled outside demo/dev |
+| `GET /api/v1/accounts/{id}/statement?from=&to=` | Statement JSON (opening, lines, closing) | Balance equation asserted server-side |
+| `GET /api/v1/accounts/{id}/statement.xml` | camt.053-flavoured XML | Validated by MXscope in CI |
+| `GET /api/v1/transfers/{id}/message.xml` | pacs.008-shaped XML for a queued transfer | MXscope seam, LIL-FR-21 |
+
+### Slice 3 — standing orders, ops and audit
+
+| Method & path | Purpose | Notes |
+| --- | --- | --- |
+| `POST /api/v1/standing-orders` | Create standing order | |
+| `GET /api/v1/standing-orders` / `DELETE …/{id}` | List / cancel | Cancellation is a state, not a delete |
+| `GET /api/v1/audit?correlation_id=` | Audit search | Ops/auditor, read-only |
+| `GET /api/v1/reports/trial-balance` | Reconciliation report | LIL-FR-13 |
+
+### Later modules (sketch only)
+
+Open Banking: consent creation/authorisation, AIS accounts/balances/
+transactions, PIS payment initiation — shapes follow BankApiScope's
+Berlin Group-inspired model so its test framework can drive Lilium.
+Cards and loans endpoints are deliberately not sketched until their
+requirements are promoted from LIL-FR-28/29.
+
+## 4. Pagination, filtering, versioning
+
+Cursor pagination (`?cursor=&limit=`, max limit enforced) for postings and
+transfers; offset pagination is rejected because posting lists grow at the
+head. Filters are explicit query parameters, unknown parameters are a 400,
+not silently ignored. Breaking changes require `/api/v2`; additive fields
+do not. Deprecations are documented here before they happen.
+
+© 2026 Manvi Singh. All rights reserved.

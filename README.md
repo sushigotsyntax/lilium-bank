@@ -1,37 +1,96 @@
 # Lilium Bank
 
-A fictional universal bank — retail and business — designed requirements-first as an enterprise banking platform and engineering lab.
+> **Fictional bank. Synthetic data only.** Lilium Bank is a portfolio and
+> learning project by Manvi Singh. It is not a licensed bank, holds no real
+> money, processes no real payments, and must never be connected to real
+> customer data, real payment schemes, or production banking infrastructure.
+> The BIC `LILMDEFFXXX` used in examples is fictional.
 
-> **Status:** foundation stage. Architecture and requirements come before code; modules land in vertical slices, each with tests, structured logging and documented decisions. Synthetic data only — no real customers, accounts or money.
+Lilium Bank is a deliberately engineered model of a small retail bank's core:
+customers, accounts, a double-entry ledger, internal and SEPA-style external
+transfers, and statements. It is the primary portfolio project in a
+Technical Systems Analyst (Banking, Payments & FinTech) programme of work,
+and it is designed to sit alongside three sibling tools:
 
-## Why this exists
+- **MXscope** — validates ISO 20022 messages (pain/pacs/camt) against
+  documented rulebooks. Lilium's statements and payment messages are shaped
+  so MXscope can validate them.
+- **BankApiScope** — tests PSD2 / Open Banking consent, SCA, AIS and PIS
+  flows against a mock bank. Lilium is that fictional bank; a later module
+  exposes Lilium itself through the same style of API.
+- **QAlytics** — turns test evidence (JUnit, defects, traceability) into an
+  explainable release-readiness gate. Lilium's test runs feed QAlytics.
 
-Lilium Bank is where banking domain knowledge meets deliberate engineering: business requirements modelled properly, then implemented with the unglamorous parts real banks run on — audit trails, correlation IDs, database integrity, batch processing and observability.
+## Status
 
-## Stack (decided)
+**Documentation first.** This repository currently contains requirements,
+architecture, data-model, API, test-strategy and roadmap documents, plus an
+Oracle DDL sketch. There is no application code yet, by design: the
+requirements and architecture were agreed before implementation began, in the
+same way a systems analyst would work on a real core-banking change.
 
-Python · Bottle · Jinja2 · HTML/CSS/JS · Apache + mod_wsgi · Oracle Database + PL/SQL · Redis · REST APIs · Docker · COBOL · structured JSON logging
+## Documentation map
 
-## Scope
+| Document | What it settles |
+| --- | --- |
+| [docs/requirements.md](docs/requirements.md) | Vision, actors, functional requirements (`LIL-FR-*`), non-functional requirements, business rules, explicit out-of-scope |
+| [docs/architecture.md](docs/architecture.md) | Decided stack, components, sequence diagrams, deployment shapes, integration points, trade-offs |
+| [docs/data-model.md](docs/data-model.md) | ERD, tables, constraints, PL/SQL package outline |
+| [docs/api-spec.md](docs/api-spec.md) | REST endpoint sketch, error model, correlation IDs, idempotency contract |
+| [docs/test-strategy.md](docs/test-strategy.md) | Test layers, traceability, the QAlytics evidence loop |
+| [docs/roadmap.md](docs/roadmap.md) | Vertical slices in order, each with exit criteria |
+| [docs/adr/](docs/adr/) | Architecture decision records 0001–0005 |
+| [db/oracle/001_schema.sql](db/oracle/001_schema.sql) | Oracle DDL sketch (documentation, not yet applied anywhere) |
 
-- **Core banking** — accounts, ledger, deposits/withdrawals, transaction validation and reporting, including a COBOL batch component for account/transaction file processing.
-- **Payments** — payment initiation and processing flows, modelled end to end (see also [MXscope](https://sushi-labs.onrender.com/mxscope) for ISO 20022 message validation).
-- **Open Banking** — AIS/PIS-style APIs with consent, SCA and authentication flows.
-- **Compliance & observability** — audit trails, correlation IDs, structured logs, error handling that explains itself.
+## Decided stack (not casually replaceable)
 
-API test automation for these interfaces lives in the companion **FinAPI** repository (Python/Pytest: functional, negative, schema, authentication and database validation).
+Python, Bottle, Jinja2, HTML/CSS/JavaScript, Apache + mod_wsgi,
+Oracle Database + PL/SQL, Redis, REST APIs, Docker, COBOL (batch module,
+later), structured JSON logging. Rationale and trade-offs:
+[ADR 0001](docs/adr/0001-decided-stack.md).
 
-## Engineering principles
+One honest sequencing note: the target database is Oracle. A future public
+demo in Sushi Labs cannot run Oracle on a free tier, so the demo will use a
+small SQLite adapter behind the same repository interface. That adapter is a
+demo concession, documented in
+[ADR 0003](docs/adr/0003-oracle-first-with-demo-adapter.md), not a change of
+target architecture.
 
-- Requirements first, database first — schema and integrity before screens.
-- Modular architecture with documented decisions (ADRs), not framework sprawl.
-- Meaningful tests over coverage theatre; realistic business scenarios and edge cases.
-- Security and auditability designed in, not bolted on.
+## Engineering standards
 
-## Related work
+- Nothing vibe-coded: deliberate architecture, separation of concerns,
+  documented decisions, error handling, meaningful tests.
+- Money is never a float. Amounts are integer minor units in storage and
+  `Decimal` at the edges.
+- Balances are derived from ledger postings, never mutated directly.
+- Synthetic data only. The example customer is **Lily Luu** (they/them).
+- Honest scope: where Lilium imitates a standard (SEPA, camt.053, PSD2), it
+  says "inspired by / flavoured", never "conformant" or "certified".
 
-- [QAlytics](https://sushi-labs.onrender.com/qalytics) — test-evidence analytics with an explainable release-readiness gate.
-- [MXscope](https://sushi-labs.onrender.com/mxscope) — ISO 20022 validator with rulebook provenance.
-- [Portfolio](https://sushigotsyntax.github.io/aka-sushi/) — case studies and knowledge map.
+## Licence
 
-*By Manvi Singh, aka Sushi — Technical Systems Analyst specialising in Banking, Payments & FinTech.*
+© 2026 Manvi Singh. All rights reserved. This is a private portfolio
+repository; no licence is granted to use, copy or redistribute its contents.
+
+## Slice 1 — run it (28 Dec 2026)
+
+Foundation + external-transfer core: customers/KYC-lite, accounts
+(DE IBAN, BIC `LILMDEFFXXX`), double-entry ledger with derived balances,
+internal transfers, SEPA-style external transfers (queued → settled/returned,
+visible €0.50 fee posting), idempotency, audit log, correlation IDs,
+REST `/api/v1`, Jinja UI. SQLite demo adapter; Oracle DDL/PL/SQL in
+`db/oracle/` is the target (ADR 0003). Demo reset button in UI +
+`POST /api/v1/demo/reset`; hosted demo also resets nightly.
+Defaults approved 28 Dec 2026: no overdraft by default (arranged limit
+field exists), EUR only, statements before standing orders.
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install -e ".[test]"
+.venv/bin/pytest -q
+PYTHONPATH=src .venv/bin/python -m lilium_bank.app   # http://localhost:8080
+# or: docker compose up --build
+```
+
+Demo login: "Demo login as Lily Luu" (synthetic). API demo actors via
+`X-Demo-Actor: lily|ops` header — labelled demo auth, real auth arrives
+with the Open Banking module.
