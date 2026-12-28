@@ -135,6 +135,10 @@ def create_app(db_path=None):
         require_actor();repo.reset();seed(svc);response.content_type="application/json"
         return json.dumps({"status":"reset","note":"Synthetic demo data reseeded. Nightly reset also applies in hosted demo."})
     # UI
+    @app.get("/lilium-logo.svg")
+    def logo():
+        response.content_type="image/svg+xml"
+        return open(os.path.join(os.path.dirname(__file__),"templates","lilium-logo.svg"),encoding="utf-8").read()
     @app.get("/")
     def home():
         a=actor();accounts=svc.accounts_for(a[1]) if a and a[0]=="customer" else []

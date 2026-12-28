@@ -1,21 +1,103 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{% block title %}Lilium Bank{% endblock %}</title><style>
-*{box-sizing:border-box}body{margin:0;background:#FFF8EC;color:#141B34;font-family:Archivo,system-ui,sans-serif;overflow-x:clip}
-header{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;justify-content:space-between;padding:1rem clamp(1rem,4vw,3rem);border-bottom:1.5px solid #141B34;background:#FFF8EC;position:sticky;top:0}
-.logo{font-weight:800;letter-spacing:.14em}.logo span{color:#7C6BD9}nav a{color:#141B34;margin-left:1rem;text-underline-offset:4px;text-decoration-color:#B9A7E6;text-decoration-thickness:2px}
-main{max-width:960px;margin:auto;padding:clamp(1rem,4vw,3rem)}h1{font-size:clamp(2rem,6vw,3.4rem);line-height:1.02;margin:.4rem 0}
-.mono{font-family:"IBM Plex Mono",monospace;font-size:.82rem}.note{font-family:Caveat,cursive;font-size:1.3rem;color:#7C6BD9}
-.card{background:#fff;border:1.5px solid #141B34;border-radius:16px;padding:1.1rem;margin:1rem 0;box-shadow:4px 4px 0 #E4DBF7;min-width:0;overflow-wrap:anywhere}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:1rem}
-.btn{display:inline-block;background:#141B34;color:#FFF8EC;border:0;border-radius:999px;padding:.65rem 1.1rem;cursor:pointer;text-decoration:none}
-.btn.alt{background:#E4DBF7;color:#141B34}label{display:block;margin:.8rem 0 .3rem;font-weight:600}
-input,select{width:100%;padding:.65rem;border:1.5px solid #141B34;border-radius:10px;background:#fff}
-table{width:100%;border-collapse:collapse}.tbl{overflow-x:auto}td,th{padding:.55rem;border-bottom:1px solid #E4DBF7;text-align:left}
-footer{background:#141B34;color:#FFF8EC;padding:1.4rem clamp(1rem,4vw,3rem);margin-top:3rem}
-.pill{display:inline-block;background:#E4DBF7;border-radius:999px;padding:.2rem .7rem}.err{background:#FFE3EC;padding:1rem;border-radius:12px}.ok{background:#DFF5EA;padding:1rem;border-radius:12px}
+<!doctype html><html lang="en-GB"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" type="image/svg+xml" href="/lilium-logo.svg">
+<title>{% block title %}Lilium Bank — Operations Console{% endblock %}</title><style>
+*{box-sizing:border-box}html,body{overflow-x:hidden;overflow-x:clip}
+body{margin:0;background:#FFF8EC;color:#141B34;font-family:Archivo,system-ui,sans-serif}
+.mono{font-family:"IBM Plex Mono",ui-monospace,monospace;font-size:.78rem}
+.console{max-width:1240px;margin:18px auto;border:2px solid #141B34;border-radius:10px;overflow:hidden;background:#FFFDF7;box-shadow:5px 5px 0 #C9BFF2}
+.ops-status{display:flex;flex-wrap:wrap;background:#141B34;color:#FFF8EC;font-family:"IBM Plex Mono",monospace;font-size:.7rem}
+.ops-status span{padding:8px 12px;border-right:1px solid #39406B;white-space:nowrap}
+.ops-status b{color:#F6C6D8}.ops-status .env{background:#D95D8A;color:#fff;font-weight:600}
+.ops-status .spacer{flex:1;border-right:0}
+.shell{display:grid;grid-template-columns:212px minmax(0,1fr);min-height:520px}
+.side{background:#1B2242;color:#D9D2F5;padding:14px 10px;display:flex;flex-direction:column;gap:2px}
+.side .brand{display:flex;gap:10px;align-items:center;padding:2px 8px 14px}
+.side .brand img{width:40px;height:40px;border-radius:9px}
+.side .brand b{color:#fff;letter-spacing:.12em;font-size:.85rem;display:block}
+.side .brand small{font-family:"IBM Plex Mono",monospace;font-size:.62rem;color:#9AA3C7}
+.side-head{font-family:"IBM Plex Mono",monospace;font-size:.64rem;letter-spacing:.18em;color:#9AA3C7;padding:2px 10px 8px}
+.side a{display:flex;gap:8px;color:#EDE9FA;text-decoration:none;font-family:"IBM Plex Mono",monospace;font-size:.76rem;padding:9px 10px;border-left:3px solid transparent;border-radius:0 6px 6px 0}
+.side a:hover{background:#252D54}.side a.on{background:#2C3560;border-left-color:#E87A9B;color:#fff}
+.side a .fk{color:#9AA3C7;font-size:.64rem;width:22px;flex:none}
+.side-box{margin-top:auto;border:1px solid #39406B;border-radius:8px;padding:11px;font-family:"IBM Plex Mono",monospace;font-size:.7rem;line-height:1.7;color:#C9BFF2}
+.side-box b{color:#fff}.sig{font-family:Caveat,cursive;font-size:1.1rem;color:#F6C6D8}
+main{padding:18px;min-width:0;background:linear-gradient(#F3EAD2 1px,transparent 1px),linear-gradient(90deg,#F3EAD2 1px,transparent 1px);background-size:26px 26px;background-color:#FFFDF7}
+.screen-head{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;border-bottom:2px solid #141B34;padding-bottom:9px;margin-bottom:14px}
+.screen-head h1{font-size:1.05rem;margin:0;text-transform:uppercase;letter-spacing:.02em}
+.screen-head .code{font-family:"IBM Plex Mono",monospace;font-size:.68rem;color:#3A4266}
+.screen-head .right{margin-left:auto;font-family:"IBM Plex Mono",monospace;font-size:.72rem;color:#3A4266}
+.panel{background:#fff;border:1.5px solid #141B34;border-radius:8px;padding:14px;margin-bottom:14px;min-width:0}
+.panel h3{margin:0 0 11px;font-family:"IBM Plex Mono",monospace;font-size:.7rem;letter-spacing:.15em;text-transform:uppercase;color:#3A4266}
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:8px 22px;font-size:.88rem}
+.kv div{min-width:0;overflow-wrap:anywhere}
+.kv dt{font-family:"IBM Plex Mono",monospace;font-size:.64rem;letter-spacing:.12em;text-transform:uppercase;color:#3A4266}
+.kv dd{margin:2px 0 0;font-weight:700}
+.tbl{overflow-x:auto;max-width:100%}
+table{border-collapse:collapse;width:100%;min-width:540px;font-size:.86rem}
+th{font-family:"IBM Plex Mono",monospace;font-size:.64rem;letter-spacing:.12em;text-transform:uppercase;text-align:left;color:#FFF8EC;background:#141B34;padding:7px 9px;white-space:nowrap}
+td{padding:7px 9px;border-bottom:1px solid #E4D9C3;vertical-align:top}
+tbody tr:nth-child(even){background:#FBF4E2}
+.num{text-align:right;font-family:"IBM Plex Mono",monospace;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
+th.num{text-align:right}td.neg{color:#A62B45}td.pos{color:#17603C}
+.st{display:inline-block;font-family:"IBM Plex Mono",monospace;font-size:.64rem;font-weight:600;letter-spacing:.08em;border:1.5px solid #141B34;border-radius:4px;padding:2px 7px;background:#F7DE9C;white-space:nowrap}
+.st.settled,.st.active,.st.verified{background:#B8E4C9}.st.returned{background:#F6C6D8}
+.btn{display:inline-block;background:#141B34;color:#FFF8EC;border:1.5px solid #141B34;border-radius:6px;font-family:"IBM Plex Mono",monospace;font-size:.8rem;font-weight:600;padding:8px 14px;cursor:pointer;text-decoration:none}
+.btn.alt{background:#fff;color:#141B34}
+label{display:block;font-family:"IBM Plex Mono",monospace;font-size:.68rem;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:#3A4266;margin-bottom:11px}
+input,select{display:block;width:100%;margin-top:4px;padding:8px 10px;border:1.5px solid #141B34;border-radius:6px;background:#FFFDF7;font-family:"IBM Plex Mono",monospace;font-size:.9rem;color:#141B34}
+.form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:0 18px}
+.err{background:#FFE3EC;border:1.5px solid #A62B45;border-radius:8px;padding:11px 14px;font-family:"IBM Plex Mono",monospace;font-size:.82rem}
+.ok{background:#DFF5EA;border:1.5px solid #17603C;border-radius:8px;padding:11px 14px;font-family:"IBM Plex Mono",monospace;font-size:.82rem}
+.fkeys{display:flex;flex-wrap:wrap;gap:1px;background:#39406B;border-top:2px solid #141B34}
+.fkeys a,.fkeys button{flex:1 1 auto;background:#141B34;color:#D9D2F5;border:0;font-family:"IBM Plex Mono",monospace;font-size:.68rem;padding:9px 6px;cursor:pointer;text-decoration:none;text-align:center;white-space:nowrap}
+.fkeys b{color:#F6C6D8}
+.audit{display:flex;flex-wrap:wrap;gap:6px 18px;background:#FBF4E2;border-top:1.5px solid #141B34;padding:8px 14px;font-family:"IBM Plex Mono",monospace;font-size:.7rem;color:#3A4266}
+footer{max-width:1240px;margin:0 auto 26px;padding:0 6px;font-family:"IBM Plex Mono",monospace;font-size:.72rem;color:#3A4266}
+@media(max-width:820px){
+ .console{margin:0;border-radius:0;border-left:0;border-right:0}
+ .shell{grid-template-columns:minmax(0,1fr);min-height:0}
+ .side{flex-direction:row;flex-wrap:nowrap;overflow-x:auto;align-items:center;padding:8px}
+ .side .brand small,.side-head,.side-box{display:none}
+ .side .brand{padding:0 6px 0 0}.side .brand img{width:32px;height:32px}
+ .side a{white-space:nowrap;border-left:0;border-bottom:3px solid transparent}
+ .side a.on{border-bottom-color:#E87A9B}.side a .fk{display:none}
+ main{padding:13px}
+}
 </style></head><body>
-<header><div class="logo">LILIUM <span>BANK</span> <span class="mono">LILMDEFFXXX</span></div>
-<nav><a href="/">accounts</a><a href="/transfer">transfer</a><a href="/api/v1/health">api health</a><a href="/logout">logout</a></nav></header>
-<main>{% block body %}{% endblock %}</main>
-<footer><strong>Manvi Singh · aka Sushi</strong><div class="mono">© 2026 Manvi Singh · Fictional bank, synthetic data only; Lily supervises quality.</div></footer>
+<div class="console">
+ <div class="ops-status"><span class="env">ENV: DEMO</span><span>BIC <b>LILMDEFFXXX</b></span>
+ <span>OPERATOR <b>OPS-01</b></span><span>CCY <b>EUR</b></span><span class="spacer"></span>
+ <span>ADAPTER <b>sqlite-demo</b></span><span>TARGET <b>Oracle + PL/SQL</b></span></div>
+ <div class="shell">
+  <aside class="side">
+   <div class="brand"><img src="/lilium-logo.svg" alt="Lilium Bank logo" width="40" height="40">
+    <div><b>LILIUM BANK</b><small>CORE BANKING / OPS</small></div></div>
+   <div class="side-head">OPERATIONS MENU</div>
+   <a href="/" class="{% block nav_home %}{% endblock %}"><span class="fk">F2</span>Customer Inquiry</a>
+   <a href="/transfer" class="{% block nav_transfer %}{% endblock %}"><span class="fk">F6</span>Transfer Ops</a>
+   <a href="/api/v1/health"><span class="fk">F8</span>API Health</a>
+   <a href="/logout"><span class="fk">F12</span>Sign Off</a>
+   <div class="side-box">FICTIONAL BANK<br>SYNTHETIC DATA ONLY<br>FEE EXT <b>€0.50</b><br><span class="sig">Lily supervises ✎</span></div>
+  </aside>
+  <main>{% block body %}{% endblock %}</main>
+ </div>
+ <div class="fkeys">
+  <a href="/"><b>F2</b> Inquiry</a><a href="/transfer"><b>F6</b> Transfer</a>
+  <a href="/api/v1/health"><b>F8</b> API Health</a>
+  <form method="post" action="/demo/reset" style="display:contents"><button type="submit"><b>F10</b> Reset Demo</button></form>
+  <a href="/logout"><b>F12</b> Sign Off</a>
+ </div>
+ <div class="audit"><span>LAST ACTION <b>{% block audit %}session open{% endblock %}</b></span>
+ <span>© 2026 Manvi Singh · all rights reserved</span></div>
+</div>
+<footer>Manvi Singh · aka Sushi — fictional bank, synthetic data only; Lily supervises quality.</footer>
+<script>
+document.addEventListener('keydown',function(e){
+ if(e.key==='F2'){e.preventDefault();location.href='/';}
+ else if(e.key==='F6'){e.preventDefault();location.href='/transfer';}
+ else if(e.key==='F8'){e.preventDefault();location.href='/api/v1/health';}
+ else if(e.key==='F12'){e.preventDefault();location.href='/logout';}
+});
+</script>
 </body></html>

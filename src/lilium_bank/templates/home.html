@@ -1,12 +1,26 @@
-{% extends "base.html" %}{% block body %}
-<p class="mono">FICTIONAL BANK · SYNTHETIC DATA · SQLITE DEMO ADAPTER (ORACLE IS TARGET)</p>
-<h1>Banking, modelled properly.</h1><p class="note">double-entry or it didn't happen ✎</p>
-<p>Every balance is derived from immutable postings. Trial balance: <span class="pill mono">{{ trial }} minor units</span></p>
-{% if not logged_in %}<p><a class="btn" href="/login">Demo login as Lily Luu</a></p>
-{% else %}<div class="grid">{% for a in accounts %}<section class="card"><p class="mono">{{ a.account_type|upper }} · {{ a.status }}</p>
-<h2>{{ a.balance.amount_minor|eur }}</h2><p class="mono">{{ a.iban }}<br>BIC {{ a.bic }}</p>
-<p>Available {{ a.available_balance.amount_minor|eur }} · overdraft limit {{ a.overdraft_limit_minor|eur }}</p>
-<a class="btn alt" href="/accounts/{{ a.account_id }}">View postings</a></section>{% endfor %}</div>
-<p><a class="btn" href="/transfer">Make a transfer</a></p>
-<form method="post" action="/demo/reset"><button class="btn alt">Reset demo data</button></form>{% endif %}
-{% endblock %}
+{% extends "base.html" %}{% block nav_home %}on{% endblock %}{% block body %}
+<div class="screen-head"><h1>Customer Inquiry</h1><span class="code">SCR-CUST-01</span>
+<span class="right">trial balance {{ trial }} minor units</span></div>
+{% if not logged_in %}
+<div class="panel"><h3>Operator sign-on</h3>
+<p class="mono">Demo auth is explicit and labelled. Sign on as the synthetic customer to open the inquiry screens.</p>
+<p><a class="btn" href="/login">SIGN ON AS LILY LUU →</a></p></div>
+{% else %}
+<div class="panel"><h3>Customer record</h3><dl class="kv">
+<div><dt>Legal name</dt><dd>Lily Luu (they/them)</dd></div>
+<div><dt>Home BIC</dt><dd class="mono">LILMDEFFXXX</dd></div>
+<div><dt>Trial balance</dt><dd>{{ trial }} minor units {% if trial == 0 %}✓ BALANCED{% endif %}</dd></div>
+<div><dt>Balance basis</dt><dd>Derived from postings</dd></div>
+</dl></div>
+<div class="panel"><h3>Accounts on file — select for account inquiry / postings</h3>
+<div class="tbl"><table><thead><tr><th>Account</th><th>Type</th><th>IBAN</th><th>Status</th>
+<th class="num">Derived balance</th><th class="num">Available</th><th class="num">Overdraft limit</th></tr></thead>
+<tbody>{% for a in accounts %}<tr>
+<td class="mono"><a href="/accounts/{{ a.account_id }}">{{ a.account_number }}</a></td>
+<td>{{ a.account_type|upper }}</td><td class="mono">{{ a.iban }}</td>
+<td><span class="st {{ a.status }}">{{ a.status|upper }}</span></td>
+<td class="num">{{ a.balance.amount_minor|eur }}</td>
+<td class="num">{{ a.available_balance.amount_minor|eur }}</td>
+<td class="num">{{ a.overdraft_limit_minor|eur }}</td></tr>{% endfor %}</tbody></table></div></div>
+<p><a class="btn" href="/transfer">F6 · TRANSFER OPS →</a></p>
+{% endif %}{% endblock %}

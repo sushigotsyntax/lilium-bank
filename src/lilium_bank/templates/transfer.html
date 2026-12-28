@@ -1,13 +1,25 @@
-{% extends "base.html" %}{% block body %}
-<h1>Transfer</h1><p class="note">external fee is a visible €0.50 posting ✎</p>
-{% if error %}<p class="err">{{ error }}</p>{% endif %}
-{% if result %}<p class="ok">Transfer #{{ result.transfer_id }} · {{ result.state }} · {{ result.amount.amount_minor|eur }}{% if result.fee_minor %} · fee {{ result.fee_minor|eur }}{% endif %}</p>{% endif %}
-<form class="card" method="post" action="/transfer"><input type="hidden" name="idem" value="{{ idem }}">
-<label>From</label><select name="debtor">{% for a in accounts %}<option value="{{ a.account_id }}">{{ a.account_type }} · {{ a.iban }} · {{ a.balance.amount_minor|eur }}</option>{% endfor %}</select>
-<label>Kind</label><select name="kind"><option value="internal">Internal (own Lilium account)</option><option value="external">External SEPA-style</option></select>
-<label>To own account (internal)</label><select name="creditor">{% for a in accounts %}<option value="{{ a.account_id }}">{{ a.account_type }} · {{ a.iban }}</option>{% endfor %}</select>
-<label>Creditor name (external)</label><input name="creditor_name">
-<label>Creditor IBAN (external)</label><input name="creditor_iban" placeholder="DE89370400440532013000">
-<label>Amount EUR</label><input name="amount" inputmode="decimal" required>
-<label>Remittance</label><input name="remittance">
-<p><button class="btn">Send</button></p></form>{% endblock %}
+{% extends "base.html" %}{% block nav_transfer %}on{% endblock %}{% block body %}
+<div class="screen-head"><h1>Transfer Ops</h1><span class="code">SCR-XFER-01</span>
+<span class="right">external fee is a visible €0.50 posting</span></div>
+{% if error %}<p class="err">REJECTED — {{ error }}</p>{% endif %}
+{% if result %}<p class="ok">TRANSFER #{{ result.transfer_id }} · <span class="st {{ result.state }}">{{ result.state|upper }}</span>
+· {{ result.amount.amount_minor|eur }}{% if result.fee_minor %} · fee {{ result.fee_minor|eur }}{% endif %}
+· ref {{ result.end_to_end_reference }}</p>{% endif %}
+<form class="panel" method="post" action="/transfer">
+<input type="hidden" name="idem" value="{{ idem }}">
+<div class="form-grid">
+<label>Debtor account<select name="debtor">{% for a in accounts %}
+<option value="{{ a.account_id }}">{{ a.account_type|upper }} · {{ a.iban }} · {{ a.balance.amount_minor|eur }}</option>{% endfor %}</select></label>
+<label>Transfer type<select name="kind">
+<option value="internal">INTERNAL (own Lilium account)</option>
+<option value="external">EXTERNAL SEPA-STYLE · FEE €0.50</option></select></label>
+<label>Creditor account (internal)<select name="creditor">{% for a in accounts %}
+<option value="{{ a.account_id }}">{{ a.account_type|upper }} · {{ a.iban }}</option>{% endfor %}</select></label>
+<label>Creditor name (external)<input name="creditor_name"></label>
+<label>Creditor IBAN (external)<input name="creditor_iban" placeholder="DE89370400440532013000"></label>
+<label>Amount (EUR)<input name="amount" inputmode="decimal" required></label>
+<label>Remittance information<input name="remittance"></label>
+</div>
+<p class="mono">Idempotency-Key: {{ idem }} — resubmitting this form replays, never double-posts.</p>
+<p><button class="btn" type="submit">POST TRANSFER →</button></p></form>
+{% endblock %}

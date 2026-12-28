@@ -1,6 +1,22 @@
-{% extends "base.html" %}{% block body %}
-<p class="mono">{{ account.iban }} · BIC {{ account.bic }}</p><h1>{{ account.balance.amount_minor|eur }}</h1>
-<p>Derived balance · available {{ account.available_balance.amount_minor|eur }}</p>
-<section class="card tbl"><table><tr><th>When</th><th>Entry</th><th>Narrative</th><th>Amount</th></tr>
-{% for p in postings %}<tr><td class="mono">{{ p.booking_timestamp[:10] }}</td><td>{{ p.entry_type }}</td><td>{{ p.narrative }}</td><td>{{ p.amount_minor|eur }}</td></tr>{% endfor %}
-</table></section>{% endblock %}
+{% extends "base.html" %}{% block nav_home %}on{% endblock %}{% block body %}
+<div class="screen-head"><h1>Account Inquiry</h1><span class="code">SCR-ACCT-01</span>
+<span class="right">balances derived from postings — no balance column</span></div>
+<div class="panel"><h3>Account {{ account.account_number }} · {{ account.account_type|upper }}</h3>
+<dl class="kv">
+<div><dt>IBAN</dt><dd class="mono">{{ account.iban }}</dd></div>
+<div><dt>BIC</dt><dd class="mono">{{ account.bic }}</dd></div>
+<div><dt>Status</dt><dd><span class="st {{ account.status }}">{{ account.status|upper }}</span></dd></div>
+<div><dt>Derived balance</dt><dd>{{ account.balance.amount_minor|eur }}</dd></div>
+<div><dt>Available</dt><dd>{{ account.available_balance.amount_minor|eur }}</dd></div>
+<div><dt>Overdraft limit</dt><dd>{{ account.overdraft_limit_minor|eur }}</dd></div>
+</dl></div>
+<div class="panel"><h3>Journal postings on this account</h3>
+<div class="tbl"><table><thead><tr><th>Booked</th><th>Entry</th><th>Type</th><th>Narrative</th><th class="num">Posting</th></tr></thead>
+<tbody>{% for p in postings %}<tr>
+<td class="mono">{{ p.booking_timestamp[:19].replace("T"," ") }}</td>
+<td class="mono">#{{ p.entry_id }}</td><td>{{ p.entry_type|upper }}</td>
+<td>{{ p.narrative }}</td>
+<td class="num {% if p.amount_minor < 0 %}neg{% else %}pos{% endif %}">{{ p.amount_minor|eur }}</td>
+</tr>{% endfor %}</tbody></table></div></div>
+<p><a class="btn alt" href="/">← F2 CUSTOMER INQUIRY</a></p>
+{% endblock %}
