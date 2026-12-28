@@ -17,9 +17,9 @@
   absent and always echoes it in the response header and in error bodies.
   Correlation IDs appear in logs and audit rows (LIL-NFR-02/03).
 - Money-moving POSTs require `Idempotency-Key` (LIL-NFR-04, ADR 0004).
-- Authentication: session cookie for the web UI; the same endpoints accept
-  it for API clients in early slices. Token auth arrives with the Open
-  Banking module, not before it is needed.
+- Authentication: session cookie for the web UI; core API demo actors via
+  `X-Demo-Actor` (labelled demo auth). Token auth arrived with the Open
+  Banking module: OAuth2 client-credentials for TPPs (ADR 0006).
 - Authorisation is role- and ownership-checked server-side on every route.
   A customer can never read another customer's account by guessing an ID:
   not-found and not-yours return the same 404 shape.
@@ -95,11 +95,22 @@ Catalogue (initial): `VALIDATION_FAILED`, `UNAUTHENTICATED`, `FORBIDDEN`,
 | `GET /api/v1/audit?correlation_id=` | Audit search | Ops/auditor, read-only |
 | `GET /api/v1/reports/trial-balance` | Reconciliation report | LIL-FR-13 |
 
+### Open Banking module (built 28 Dec 2026, LIL-FR-30)
+
+Berlin Group-inspired AIS/PIS under `/api/v1/open-banking/...`, aliased
+at `/v1/...` + `/oauth2/token` so BankApiScope's client drives Lilium
+unchanged: OAuth2 client-credentials token, consent
+create/get/status/delete/authorisations, AIS accounts/balances/
+transactions (`Consent-ID` header), PIS
+`payments/sepa-credit-transfers` initiate/get/status/authorisations,
+funds-confirmations. Errors on this surface are Berlin-style
+`tppMessages` (plus a `correlationId` extension), amounts are decimal
+strings (floats refused), and PIS posts through the core ledger on SCA
+approval. Full contract, lifecycle and honest scope:
+[open-banking.md](open-banking.md), ADR 0006.
+
 ### Later modules (sketch only)
 
-Open Banking: consent creation/authorisation, AIS accounts/balances/
-transactions, PIS payment initiation — shapes follow BankApiScope's
-Berlin Group-inspired model so its test framework can drive Lilium.
 Cards and loans endpoints are deliberately not sketched until their
 requirements are promoted from LIL-FR-28/29.
 
@@ -111,4 +122,4 @@ head. Filters are explicit query parameters, unknown parameters are a 400,
 not silently ignored. Breaking changes require `/api/v2`; additive fields
 do not. Deprecations are documented here before they happen.
 
-© 2026 Manvi Singh. All rights reserved.
+Code MIT © 2026 Manvi Singh (see LICENSE); the Lilium Bank name, logo and artwork are all rights reserved.

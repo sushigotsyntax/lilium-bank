@@ -178,11 +178,12 @@ no scheme conformance.
 - **LIL-FR-29 (C, later)** *Loans*: loan account, disbursement posting,
   repayment schedule, interest accrual entries. Interest calculation method
   is an open decision (§8).
-- **LIL-FR-30 (C, later)** *Open Banking module*: PSD2-style consent, SCA
-  simulation, AIS (accounts/balances/transactions) and PIS (payment
-  initiation) endpoints over Lilium's real (synthetic) data, designed to be
-  tested by BankApiScope's framework. Berlin Group-inspired, not conformant;
-  UK variant as a documented alternative shape.
+- **LIL-FR-30 (built 28 Dec 2026, v0.4.0)** *Open Banking module*:
+  PSD2-style consent, SCA simulation, AIS (accounts/balances/transactions)
+  and PIS (payment initiation) endpoints over Lilium's real (synthetic)
+  ledger data, tested by BankApiScope's client over HTTP. Berlin
+  Group-inspired, not conformant; UK variant remains BankApiScope's shape.
+  Detail: docs/open-banking.md, ADR 0006.
 - **LIL-FR-31 (C, later)** *COBOL batch module*: an end-of-day batch program
   (standing orders and/or statement extract) written in COBOL, reading and
   writing files exchanged with the Python core, in the spirit of legacy core
@@ -330,8 +331,9 @@ build:
    roadmap order: statements in slice 2, standing orders slice 3.
 5. **Demo data reset**: nightly reset, reset on deploy, or a "reset demo"
    button (with the audit trail showing it)?
-6. **Public/private**: repo stays private until which slice? (Siblings went
-   public MIT; Lilium is all-rights-reserved while private — revisit at
-   slice 2 exit.)
+6. **Public/private**: resolved 28 Dec 2026 with the Open Banking module —
+   code MIT © 2026 Manvi Singh, Lilium Bank name/logo/artwork all rights
+   reserved (same split as the siblings; see LICENSE/README, ADR 0006).
+   Repository visibility itself is the owner's separate action.
 
-© 2026 Manvi Singh. All rights reserved.
+Code MIT © 2026 Manvi Singh (see LICENSE); the Lilium Bank name, logo and artwork are all rights reserved.

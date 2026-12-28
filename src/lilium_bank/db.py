@@ -15,6 +15,11 @@ CREATE TABLE IF NOT EXISTS idempotency_key(actor_id TEXT,idempotency_key TEXT,re
 CREATE TABLE IF NOT EXISTS standing_order(standing_order_id INTEGER PRIMARY KEY,customer_id INTEGER,debtor_account_id INTEGER,creditor_account_id INTEGER,creditor_iban TEXT,creditor_name TEXT,amount_minor INTEGER,currency TEXT,remittance_information TEXT,frequency TEXT,anchor_day INTEGER,start_date TEXT,end_date TEXT,next_scheduled_date TEXT,next_attempt_date TEXT,attempts_for_period INTEGER DEFAULT 0,status TEXT,created_at TEXT,updated_at TEXT,cancelled_at TEXT);
 CREATE TABLE IF NOT EXISTS standing_order_execution(execution_id INTEGER PRIMARY KEY,standing_order_id INTEGER,scheduled_date TEXT,attempt_date TEXT,attempt_no INTEGER,status TEXT,reason_code TEXT,detail TEXT,transfer_id INTEGER,created_at TEXT);
 CREATE UNIQUE INDEX IF NOT EXISTS so_one_success_per_period ON standing_order_execution(standing_order_id,scheduled_date) WHERE status='executed';
+CREATE TABLE IF NOT EXISTS tpp_client(client_id TEXT PRIMARY KEY,name TEXT,secret_hash TEXT,roles TEXT,status TEXT,created_at TEXT);
+CREATE TABLE IF NOT EXISTS oauth_token(token_hash TEXT PRIMARY KEY,client_id TEXT,scopes TEXT,expires_at TEXT,created_at TEXT);
+CREATE TABLE IF NOT EXISTS ob_consent(consent_id TEXT PRIMARY KEY,client_id TEXT,customer_id INTEGER,access_accounts TEXT,recurring INTEGER,valid_until TEXT,frequency_per_day INTEGER,status TEXT,sca_status TEXT,created_at TEXT,updated_at TEXT);
+CREATE TABLE IF NOT EXISTS ob_payment(payment_id TEXT PRIMARY KEY,client_id TEXT,debtor_account_id INTEGER,debtor_iban TEXT,creditor_iban TEXT,creditor_name TEXT,amount_minor INTEGER,fee_minor INTEGER DEFAULT 0,currency TEXT,remittance TEXT,status TEXT,reason_code TEXT,sca_status TEXT,transfer_id INTEGER,idempotency_key TEXT,request_hash TEXT,correlation_id TEXT,created_at TEXT,updated_at TEXT);
+CREATE UNIQUE INDEX IF NOT EXISTS ob_payment_idem ON ob_payment(client_id,idempotency_key) WHERE idempotency_key IS NOT NULL;
 CREATE TABLE IF NOT EXISTS audit_log(audit_id INTEGER PRIMARY KEY,occurred_at TEXT,actor_type TEXT,actor_id TEXT,action TEXT,entity_type TEXT,entity_id TEXT,before_state TEXT,after_state TEXT,correlation_id TEXT,detail TEXT);
 """
 class SqliteRepository:
@@ -31,6 +36,6 @@ class SqliteRepository:
         with self.lock: return self.conn.execute(sql,args).fetchall()
     def reset(self):
         with self.lock:
-            for t in ["standing_order_execution","standing_order","posting","journal_entry","transfer","idempotency_key","audit_log","account_holder","account","kyc_check","customer"]:
+            for t in ["ob_payment","ob_consent","oauth_token","tpp_client","standing_order_execution","standing_order","posting","journal_entry","transfer","idempotency_key","audit_log","account_holder","account","kyc_check","customer"]:
                 self.conn.execute(f"DELETE FROM {t}")
             self.conn.commit()

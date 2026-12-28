@@ -1,9 +1,11 @@
 
 """Synthetic seed: Lily Luu (they/them), fictional Lilium Bank."""
 from datetime import date
+from .open_banking import seed_tpps
 from .service import now
 def seed(svc):
     repo=svc.repo
+    seed_tpps(repo)  # Open Banking TPP registry; idempotent, also post-reset
     if repo.one("SELECT COUNT(*) n FROM customer")["n"]: return
     for num in ["INT-EQUITY","INT-SUSPENSE","INT-FEE-INCOME","INT-SETTLEMENT"]:
         repo.execute("INSERT INTO account(account_number,iban,account_type,currency,status,opened_at) VALUES(?,NULL,'internal','EUR','open',?)",(num,now()))

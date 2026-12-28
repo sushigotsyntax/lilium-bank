@@ -1,7 +1,8 @@
 
 """Bottle + Jinja2 web UI and REST /api/v1. Demo auth is explicit and
 labelled: session cookie via demo login, or X-Demo-Actor header for tests.
-Real auth arrives with the Open Banking module (api-spec)."""
+Open Banking TPP auth (OAuth2 client-credentials) lives in
+open_banking.py under /api/v1/open-banking (+ /v1 aliases, ADR 0006)."""
 import json, logging, os, uuid
 from bottle import Bottle, request, response, redirect
 from jinja2 import Environment, FileSystemLoader, select_autoescape
@@ -9,6 +10,7 @@ from . import __version__, BANK_BIC
 from .db import SqliteRepository
 from .errors import BankError
 from .seed import seed
+from .open_banking import register_open_banking
 from .service import BankService
 logging.basicConfig(level=logging.INFO,format="%(message)s")
 TPL=Environment(loader=FileSystemLoader(os.path.join(os.path.dirname(__file__),"templates")),autoescape=select_autoescape(["html"]))
@@ -18,7 +20,7 @@ def create_app(db_path=None):
     repo=SqliteRepository(db_path or os.environ.get("LILIUM_DB",":memory:"))
     svc=BankService(repo);seed(svc)
     app=Bottle();app.svc=svc;app.repo=repo
-    def corr(): return request.headers.get("X-Correlation-ID") or uuid.uuid4().hex
+    def corr(): return request.headers.get("X-Correlation-ID") or request.headers.get("X-Request-ID") or uuid.uuid4().hex
     def actor():
         h=request.headers.get("X-Demo-Actor") or request.get_cookie("lilium_actor")
         if h=="ops": return ("ops","ops-demo")
@@ -204,6 +206,8 @@ def create_app(db_path=None):
     def reset():
         require_actor();repo.reset();seed(svc);response.content_type="application/json"
         return json.dumps({"status":"reset","note":"Synthetic demo data reseeded. Nightly reset also applies in hosted demo."})
+    # Open Banking module (LIL-FR-30): /api/v1/open-banking + /v1 aliases
+    register_open_banking(app,svc,corr)
     # UI
     @app.get("/lilium-logo.svg")
     def logo():

@@ -114,10 +114,18 @@ Same key + same hash → replay original; same key + different hash → 409
 `before_state`, `after_state`, `correlation_id`, `detail` (JSON text,
 minimised). Insert-only; no update/delete grants for the app user.
 
+### Open Banking tables (built 28 Dec 2026, LIL-FR-30)
+`tpp_client` (seeded registry, secret hashes only), `oauth_token`
+(hashed, scoped, expiring), `ob_consent` (PSU-bound, IBAN access list,
+`received/valid/rejected/expired/terminatedByTpp`), `ob_payment`
+(`RCVD/ACTC/RJCT`, fee, core `transfer_id` once posted, per-TPP
+idempotency key). Oracle sketch: `db/oracle/004_open_banking.sql`;
+detail in docs/open-banking.md / ADR 0006.
+
 ### Later-module tables (recorded, not yet designed in detail)
-`consent`, `sca_challenge` (Open Banking), `card`, `card_hold` (cards),
-`loan`, `repayment_schedule` (loans), `batch_run`, `batch_file` (COBOL
-batch). Named here so slice-1 naming does not collide with them later.
+`card`, `card_hold` (cards), `loan`, `repayment_schedule` (loans),
+`batch_run`, `batch_file` (COBOL batch). Named here so slice-1 naming
+does not collide with them later.
 
 ## 4. Key constraints and invariants
 
@@ -167,4 +175,4 @@ answer to assumption A2 in requirements §6.
   the first row.
 - A second synthetic customer for internal-transfer demos, clearly fictional.
 
-© 2026 Manvi Singh. All rights reserved.
+Code MIT © 2026 Manvi Singh (see LICENSE); the Lilium Bank name, logo and artwork are all rights reserved.

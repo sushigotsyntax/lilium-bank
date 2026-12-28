@@ -16,18 +16,21 @@ and it is designed to sit alongside three sibling tools:
   documented rulebooks. Lilium's statements and payment messages are shaped
   so MXscope can validate them.
 - **BankApiScope** — tests PSD2 / Open Banking consent, SCA, AIS and PIS
-  flows against a mock bank. Lilium is that fictional bank; a later module
-  exposes Lilium itself through the same style of API.
+  flows against a mock bank. Lilium is that fictional bank, and its Open
+  Banking module now exposes Lilium itself through the same style of API —
+  BankApiScope's client can drive Lilium by changing only the base URL
+  (see [docs/open-banking.md](docs/open-banking.md)).
 - **QAlytics** — turns test evidence (JUnit, defects, traceability) into an
   explainable release-readiness gate. Lilium's test runs feed QAlytics.
 
 ## Status
 
-**Documentation first.** This repository currently contains requirements,
-architecture, data-model, API, test-strategy and roadmap documents, plus an
-Oracle DDL sketch. There is no application code yet, by design: the
-requirements and architecture were agreed before implementation began, in the
-same way a systems analyst would work on a real core-banking change.
+**Documentation first, then slices.** Requirements and architecture were
+agreed before implementation began, in the same way a systems analyst
+would work on a real core-banking change. Slices 1–3 (ledger, transfers,
+statements, standing orders) and the Open Banking module (LIL-FR-30) are
+built and tested — v0.4.0, 38 tests. See "Slices 1–3" and "Open Banking
+module" below.
 
 ## Documentation map
 
@@ -39,7 +42,8 @@ same way a systems analyst would work on a real core-banking change.
 | [docs/api-spec.md](docs/api-spec.md) | REST endpoint sketch, error model, correlation IDs, idempotency contract |
 | [docs/test-strategy.md](docs/test-strategy.md) | Test layers, traceability, the QAlytics evidence loop |
 | [docs/roadmap.md](docs/roadmap.md) | Vertical slices in order, each with exit criteria |
-| [docs/adr/](docs/adr/) | Architecture decision records 0001–0005 |
+| [docs/open-banking.md](docs/open-banking.md) | Open Banking module: TPP registry, consent/SCA, AIS/PIS endpoints, requirements trace, BankApiScope compatibility, honest scope |
+| [docs/adr/](docs/adr/) | Architecture decision records 0001–0006 |
 | [db/oracle/001_schema.sql](db/oracle/001_schema.sql) | Oracle DDL sketch (documentation, not yet applied anywhere) |
 
 ## Decided stack (not casually replaceable)
@@ -69,10 +73,13 @@ target architecture.
 
 ## Licence
 
-© 2026 Manvi Singh. All rights reserved. This is a private portfolio
-repository; no licence is granted to use, copy or redistribute its contents.
+MIT — see [LICENSE](LICENSE).
 
-## Slices 1–3 — run it (28 Dec 2026)
+The Lilium Bank name, logo and artwork are © 2026 Manvi Singh, all rights
+reserved; the MIT licence covers the code, not the marks. (Same split as
+QAlytics, MXscope and BankApiScope.)
+
+## Slices 1–3 + Open Banking — run it (28 Dec 2026)
 
 Foundation + external-transfer core: customers/KYC-lite, accounts
 (DE IBAN, BIC `LILMDEFFXXX`), double-entry ledger with derived balances,
@@ -102,7 +109,7 @@ per period so re-running the batch never double-pays. Retry policy is
 explicit: insufficient funds (AM04) retries on the next business day, up to
 2 retries, then the period is recorded as skipped and the schedule moves
 on. Lily's €850 monthly rent to Lilium Lettings is seeded due today.
-UI at `/standing-orders` (SCR-SO-01). 23 tests.
+UI at `/standing-orders` (SCR-SO-01).
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -e ".[test]"
@@ -111,6 +118,32 @@ PYTHONPATH=src .venv/bin/python -m lilium_bank.app   # http://localhost:8080
 # or: docker compose up --build
 ```
 
-Demo login: "Demo login as Lily Luu" (synthetic). API demo actors via
-`X-Demo-Actor: lily|ops` header — labelled demo auth, real auth arrives
-with the Open Banking module.
+Demo login: "Demo login as Lily Luu" (synthetic). Core API demo actors
+via `X-Demo-Actor: lily|ops` header — labelled demo auth. Open Banking
+TPP auth is OAuth2 client-credentials (below).
+
+## Open Banking module (LIL-FR-30, v0.4.0)
+
+Berlin Group NextGenPSD2-*inspired* AIS/PIS channel over Lilium's real
+(synthetic) ledger — not a mock seed and not a conformance claim. TPP
+registry with seeded demo TPPs, OAuth2 client-credentials scopes
+(`ais`/`pis`/`cbpii`), consent lifecycle
+`received → valid / rejected / expired / terminatedByTpp` with an SCA
+approve/deny simulation hook, AIS accounts/balances/transactions derived
+from ledger postings, and PIS payment initiation that posts through the
+ledger on SCA approval (external creditor: visible €0.50 fee, queued like
+a core transfer; Lilium creditor: internal, no fee; insufficient funds
+incl. fee: `RJCT`/`AM04`, nothing posts). Idempotency-Key replay/conflict,
+Berlin-style `tppMessages` errors, correlation IDs
+(`X-Correlation-ID`/`X-Request-ID`), structured logs, audit rows.
+
+Endpoints under `/api/v1/open-banking/...`, with `/v1/...` +
+`/oauth2/token` aliases matching BankApiScope's mock-ASPSP paths.
+Seeded TPPs (synthetic secrets, same as BankApiScope's mock, published
+on purpose): `tpp-ais-demo`/`ais-demo-secret`,
+`tpp-pis-demo`/`pis-demo-secret`, `tpp-full-demo`/`full-demo-secret`.
+
+Honest scope: no mTLS, no eIDAS QWAC/QSEAL, no request signing, no real
+SCA device or PSU redirect — see [docs/open-banking.md](docs/open-banking.md)
+and [ADR 0006](docs/adr/0006-open-banking-module.md). 38 tests total
+(15 Open Banking).

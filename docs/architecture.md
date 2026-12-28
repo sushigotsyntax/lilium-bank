@@ -199,7 +199,7 @@ data, SQLite demo adapter, Oracle is the target. See ADR 0003.
 | Sibling | Integration | Slice |
 | --- | --- | --- |
 | MXscope | Lilium renders pain.001/pacs.008-shaped payment XML and camt.053-flavoured statements; CI validates them with MXscope and fails on findings. MXscope rule IDs appear in test names where relevant. | 2 |
-| BankApiScope | Same fictional bank and persona (Lily Luu, BIC `LILMDEFFXXX`). Later Open Banking module exposes consent/AIS/PIS over Lilium data; BankApiScope's pytest framework becomes its test client. | later |
+| BankApiScope | Same fictional bank and persona (Lily Luu, BIC `LILMDEFFXXX`). Open Banking module (built 28 Dec 2026) exposes consent/AIS/PIS over Lilium's ledger; BankApiScope's client drives it over HTTP via the `/v1` aliases. | OB module |
 | QAlytics | CI emits JUnit XML + traceability CSV mapping `LIL-FR-*` to tests; QAlytics produces the release gate. A NOT READY gate blocks tagging a slice release. | 1 |
 
 ## 8. Trade-offs, stated plainly
@@ -221,4 +221,4 @@ data, SQLite demo adapter, Oracle is the target. See ADR 0003.
   labelled simulation. Pretending to integrate with a scheme would be
   dishonest and would teach the wrong lessons.
 
-© 2026 Manvi Singh. All rights reserved.
+Code MIT © 2026 Manvi Singh (see LICENSE); the Lilium Bank name, logo and artwork are all rights reserved.

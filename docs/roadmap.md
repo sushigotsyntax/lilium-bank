@@ -42,7 +42,8 @@ statement export, pacs.008-shaped message export validated by MXscope in CI.
 - Queued → settled and queued → returned paths both demonstrated with
   balanced postings at every step (suspense never left dangling).
 - MXscope validates generated XML with zero findings under the SEPA profile.
-- Revisit repo public/private and licence at slice exit (requirements §8.6).
+- [x] Revisit repo public/private and licence (requirements §8.6): resolved
+  28 Dec 2026 — code MIT, name/logo/artwork all rights reserved (ADR 0006).
 
 ## Slice 3 — Standing orders, ops tooling, reconciliation (standing orders built 28 Dec 2026)
 
@@ -59,9 +60,12 @@ policy, held-transfer release, audit search, trial-balance report.
 
 ## Later modules (order to be decided, ADR 0005)
 
-1. **Open Banking module** (LIL-FR-30): consent/SCA/AIS/PIS over Lilium
-   data, tested by BankApiScope's framework. Berlin Group-inspired first;
-   UK shape as documented variant.
+1. **Open Banking module** (LIL-FR-30): **built 28 Dec 2026 (v0.4.0)** —
+   TPP registry, OAuth2 scopes, consent/SCA lifecycle, AIS from ledger
+   postings, PIS through the ledger with the €0.50 external fee,
+   `/api/v1/open-banking` + `/v1` aliases; BankApiScope's client verified
+   against it over HTTP. Berlin Group-inspired, not conformant; UK shape
+   stays in BankApiScope. See docs/open-banking.md, ADR 0006.
 2. **COBOL batch module** (LIL-FR-31): end-of-day batch with a file
    contract against the Python core, golden-file tests, reconciliation.
 3. **Cards** (LIL-FR-28): issuance, authorisation holds, clearing.
@@ -74,4 +78,4 @@ Each later module gets its own requirements refinement and ADR before code,
 following the slice-0 pattern. Nothing in this list is promised on a date;
 the roadmap is an order of learning value, not a release calendar.
 
-© 2026 Manvi Singh. All rights reserved.
+Code MIT © 2026 Manvi Singh (see LICENSE); the Lilium Bank name, logo and artwork are all rights reserved.

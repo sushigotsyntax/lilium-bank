@@ -63,4 +63,4 @@ the CI environment can host Oracle XE, and any gap there is stated in the
 release notes rather than hidden. The Sushi Labs demo is smoke-tested after
 deploy (health, seeded login, one internal transfer, statement equation).
 
-© 2026 Manvi Singh. All rights reserved.
+Code MIT © 2026 Manvi Singh (see LICENSE); the Lilium Bank name, logo and artwork are all rights reserved.

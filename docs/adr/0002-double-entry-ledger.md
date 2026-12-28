@@ -1,6 +1,6 @@
 # ADR 0002 — Double-entry ledger, derived balances
 
-Status: accepted (28 Dec 2026). © 2026 Manvi Singh. All rights reserved.
+Status: accepted (28 Dec 2026). Code MIT © 2026 Manvi Singh (see LICENSE); the Lilium Bank name, logo and artwork are all rights reserved.
 
 ## Context
 

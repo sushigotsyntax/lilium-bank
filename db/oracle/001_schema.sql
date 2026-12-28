@@ -1,7 +1,7 @@
 -- Lilium Bank — Oracle DDL sketch (documentation, slice 0)
 -- Fictional bank, synthetic data only. Not yet applied anywhere.
 -- Target: Oracle Database. Money = integer minor units + explicit currency.
--- (c) 2026 Manvi Singh. All rights reserved.
+-- Code MIT (c) 2026 Manvi Singh (see LICENSE); Lilium Bank name/logo/artwork all rights reserved.
 
 CREATE TABLE customer (
     customer_id      NUMBER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
