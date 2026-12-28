@@ -124,7 +124,11 @@ def test_statement_camt053_validates_in_mxscope(app,svc):
     for cand in (os.path.expanduser("~/workspace/mx-message-validator-repo/src"),
                  os.path.expanduser("~/workspace/sushi-labs-repo/vendor")):
         if os.path.isdir(cand) and cand not in sys.path: sys.path.insert(0,cand)
-    from mx_message_validator.validator import validate_text
+    # Sibling MXscope repo is not present in CI: skip cleanly there,
+    # still validate wherever the sibling/vendored copy exists.
+    validate_text=pytest.importorskip(
+        "mx_message_validator.validator",
+        reason="MXscope sibling repo unavailable (expected in CI)").validate_text
     for profile in ("sepa","generic"):
         r=validate_text(b.decode(),profile=profile)
         assert r.message_type=="camt.053.001.08" and r.findings==[], (profile,r.findings)

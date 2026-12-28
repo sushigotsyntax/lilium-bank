@@ -98,9 +98,13 @@ Priority key: **M** = must for the slice that introduces it, **S** = should,
 - **LIL-FR-12 (M, slice 1)** The chart of accounts shall include internal
   accounts (e.g. SEPA clearing suspense, fee income, cash/settlement) so
   external payments balance inside the ledger before they settle outside it.
-- **LIL-FR-13 (S, slice 3)** The system shall provide a trial-balance /
-  reconciliation report proving total debits equal total credits and that
-  derived balances match any cached balances.
+- **LIL-FR-13 (built 28 Dec 2026, v0.5.0)** The system shall provide a
+  trial-balance / reconciliation report proving total debits equal total
+  credits and that derived balances match any cached balances. (No cached
+  balance exists — BR-01 — so the report states that and instead proves
+  the ledger against itself: no unbalanced journal entries, suspense =
+  queued external total, settlement = settled external total. SCR-OPS-01,
+  docs/eod-batch.md.)
 
 ### 3.4 Internal transfers
 
@@ -165,9 +169,12 @@ no scheme conformance.
   camt.053-flavoured XML document that MXscope validates (including its
   signed balance-equation rule). "Flavoured" is deliberate: a documented
   subset, not full camt.053 conformance.
-- **LIL-FR-27 (S, slice 3)** Operations and auditor roles shall have
-  read-only reports: transfers by state, held items, audit-trail search by
-  correlation ID, customer or account.
+- **LIL-FR-27 (built 28 Dec 2026, v0.5.0, audit search excepted)**
+  Operations and auditor roles shall have read-only reports: transfers by
+  state, held items, audit-trail search by correlation ID, customer or
+  account. (Built: reconciliation report with transfers by state, held
+  items — honestly empty until LIL-FR-17 — queued ageing and exceptions,
+  ops-role API + SCR-OPS-01. Audit-trail search API remains unbuilt.)
 
 ### 3.8 Later modules (requirements recorded, not yet scheduled in detail)
 
@@ -184,11 +191,16 @@ no scheme conformance.
   ledger data, tested by BankApiScope's client over HTTP. Berlin
   Group-inspired, not conformant; UK variant remains BankApiScope's shape.
   Detail: docs/open-banking.md, ADR 0006.
-- **LIL-FR-31 (C, later)** *COBOL batch module*: an end-of-day batch program
-  (standing orders and/or statement extract) written in COBOL, reading and
-  writing files exchanged with the Python core, in the spirit of legacy core
-  banking. The file contract is part of the requirement, not an
-  afterthought.
+- **LIL-FR-31 (built 28 Dec 2026, v0.5.0)** *COBOL batch module*: an
+  end-of-day batch program written in COBOL, reading and writing files
+  exchanged with the Python core, in the spirit of legacy core banking.
+  The file contract is part of the requirement, not an afterthought.
+  (Built as `cobol/lileod01.cbl`: savings interest 2.50% p.a. ACT/365
+  daily, €2.50 month-end current-account fee with AM04/FROZEN skips,
+  trial-balance report; fixed-width extract/postings contract in
+  cobol/README.md; idempotent per business date; labelled Python
+  simulation only where no GnuCOBOL compiler exists — ADR 0007,
+  docs/eod-batch.md.)
 
 ## 4. Non-functional requirements
 
@@ -313,7 +325,8 @@ build:
   monitoring. KYC-lite states are modelled; the checks behind them are not.
 - Real SCA devices, eIDAS certificates (QWAC/QSEAL), mTLS, FAPI conformance.
   The Open Banking module simulates the flows, as BankApiScope does.
-- Interest-bearing products beyond a possible later loan module; tax;
+- Interest-bearing products beyond savings EOD accrual (LIL-FR-31) and a
+  possible later loan module; interest tax withholding;
   multi-entity/group banking; treasury; FX trading.
 - High availability, horizontal scaling, disaster recovery. Deployment docs
   describe a credible production *shape* (Apache + mod_wsgi), not an SLA.

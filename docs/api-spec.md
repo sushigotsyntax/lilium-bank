@@ -92,8 +92,11 @@ Catalogue (initial): `VALIDATION_FAILED`, `UNAUTHENTICATED`, `FORBIDDEN`,
 | `PATCH …/{id}` | Amend amount/creditor/frequency/end | Active orders only; 409 otherwise |
 | `DELETE …/{id}` / `POST …/{id}/cancel` | Cancel | Cancellation is a state, not a delete |
 | `POST /api/v1/standing-orders/run-due` | Batch execution for a business date | Demo clock; idempotent per period; AM04 retries next business day ×2 then period skipped |
-| `GET /api/v1/audit?correlation_id=` | Audit search | Ops/auditor, read-only |
-| `GET /api/v1/reports/trial-balance` | Reconciliation report | LIL-FR-13 |
+| `GET /api/v1/audit?correlation_id=` | Audit search | Ops/auditor, read-only; not yet built |
+| `GET /api/v1/reports/reconciliation?as_of=` | Reconciliation report (alias `/api/v1/ops/reconciliation`) | LIL-FR-13/27, ops role; SCR-OPS-01 |
+| `GET /api/v1/reports/trial-balance?as_of=` | Trial-balance subset + internal accounts | LIL-FR-13, ops role |
+| `POST /api/v1/ops/eod-batch` | Run/replay COBOL EOD batch `{business_date}` | LIL-FR-31, ops role; 201 new, 200 replay |
+| `GET /api/v1/ops/eod-batch/latest` / `…/{business_date}` | Last / stored EOD run incl. report + files | Ops role |
 
 ### Open Banking module (built 28 Dec 2026, LIL-FR-30)
 

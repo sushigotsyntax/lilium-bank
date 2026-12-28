@@ -20,6 +20,8 @@ CREATE TABLE IF NOT EXISTS oauth_token(token_hash TEXT PRIMARY KEY,client_id TEX
 CREATE TABLE IF NOT EXISTS ob_consent(consent_id TEXT PRIMARY KEY,client_id TEXT,customer_id INTEGER,access_accounts TEXT,recurring INTEGER,valid_until TEXT,frequency_per_day INTEGER,status TEXT,sca_status TEXT,created_at TEXT,updated_at TEXT);
 CREATE TABLE IF NOT EXISTS ob_payment(payment_id TEXT PRIMARY KEY,client_id TEXT,debtor_account_id INTEGER,debtor_iban TEXT,creditor_iban TEXT,creditor_name TEXT,amount_minor INTEGER,fee_minor INTEGER DEFAULT 0,currency TEXT,remittance TEXT,status TEXT,reason_code TEXT,sca_status TEXT,transfer_id INTEGER,idempotency_key TEXT,request_hash TEXT,correlation_id TEXT,created_at TEXT,updated_at TEXT);
 CREATE UNIQUE INDEX IF NOT EXISTS ob_payment_idem ON ob_payment(client_id,idempotency_key) WHERE idempotency_key IS NOT NULL;
+CREATE TABLE IF NOT EXISTS batch_run(batch_run_id INTEGER PRIMARY KEY,business_date TEXT UNIQUE,engine TEXT,status TEXT,month_end INTEGER,accounts_processed INTEGER,interest_total_minor INTEGER,fee_total_minor INTEGER,fee_skipped_count INTEGER,input_extract TEXT,output_postings TEXT,report_text TEXT,correlation_id TEXT,created_at TEXT);
+CREATE TABLE IF NOT EXISTS batch_run_item(item_id INTEGER PRIMARY KEY,batch_run_id INTEGER,account_id INTEGER,account_number TEXT,kind TEXT,amount_minor INTEGER,contra_account_id INTEGER,journal_entry_id INTEGER,reason_code TEXT,detail TEXT,UNIQUE(batch_run_id,account_id,kind));
 CREATE TABLE IF NOT EXISTS audit_log(audit_id INTEGER PRIMARY KEY,occurred_at TEXT,actor_type TEXT,actor_id TEXT,action TEXT,entity_type TEXT,entity_id TEXT,before_state TEXT,after_state TEXT,correlation_id TEXT,detail TEXT);
 """
 class SqliteRepository:
@@ -36,6 +38,6 @@ class SqliteRepository:
         with self.lock: return self.conn.execute(sql,args).fetchall()
     def reset(self):
         with self.lock:
-            for t in ["ob_payment","ob_consent","oauth_token","tpp_client","standing_order_execution","standing_order","posting","journal_entry","transfer","idempotency_key","audit_log","account_holder","account","kyc_check","customer"]:
+            for t in ["batch_run_item","batch_run","ob_payment","ob_consent","oauth_token","tpp_client","standing_order_execution","standing_order","posting","journal_entry","transfer","idempotency_key","audit_log","account_holder","account","kyc_check","customer"]:
                 self.conn.execute(f"DELETE FROM {t}")
             self.conn.commit()

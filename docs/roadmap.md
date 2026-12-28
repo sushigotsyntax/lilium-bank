@@ -45,7 +45,7 @@ statement export, pacs.008-shaped message export validated by MXscope in CI.
 - [x] Revisit repo public/private and licence (requirements §8.6): resolved
   28 Dec 2026 — code MIT, name/logo/artwork all rights reserved (ADR 0006).
 
-## Slice 3 — Standing orders, ops tooling, reconciliation (standing orders built 28 Dec 2026)
+## Slice 3 — Standing orders, ops tooling, reconciliation (built 28 Dec 2026)
 
 **Scope:** LIL-FR-13, 23, 27. Batch execution with explicit failure/retry
 policy, held-transfer release, audit search, trial-balance report.
@@ -55,8 +55,9 @@ policy, held-transfer release, audit search, trial-balance report.
   the failure with a reason — all three visible in UI, audit and logs.
   (Retry policy: next business day ×2, then period skipped; per-period
   idempotency key `so-<id>-<date>`; SCR-SO-01 in both UIs.)
-- Reconciliation report proves derived = cached (if cache exists) and
-  debits = credits, on demand.
+- [x] Reconciliation report proves debits = credits on demand, with no
+  unbalanced entries, suspense = queued and settlement = settled
+  (no cache exists to compare — BR-01; SCR-OPS-01, v0.5.0).
 
 ## Later modules (order to be decided, ADR 0005)
 
@@ -66,8 +67,11 @@ policy, held-transfer release, audit search, trial-balance report.
    `/api/v1/open-banking` + `/v1` aliases; BankApiScope's client verified
    against it over HTTP. Berlin Group-inspired, not conformant; UK shape
    stays in BankApiScope. See docs/open-banking.md, ADR 0006.
-2. **COBOL batch module** (LIL-FR-31): end-of-day batch with a file
-   contract against the Python core, golden-file tests, reconciliation.
+2. **COBOL batch module** (LIL-FR-31): **built 28 Dec 2026 (v0.5.0)** —
+   GnuCOBOL EOD program (savings interest ACT/365, month-end fee,
+   trial-balance report) over a fixed-width file contract, golden-file
+   tests, compile-and-run test in CI/Docker, labelled Python simulation
+   only where cobc is absent. See docs/eod-batch.md, ADR 0007.
 3. **Cards** (LIL-FR-28): issuance, authorisation holds, clearing.
 4. **Loans** (LIL-FR-29): disbursement, schedule, interest accrual —
    interest method decision required first.

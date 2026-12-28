@@ -78,6 +78,7 @@ footer{max-width:1240px;margin:0 auto 26px;padding:0 6px;font-family:"IBM Plex M
    <a href="/transfer" class="{% block nav_transfer %}{% endblock %}"><span class="fk">F6</span>Transfer Ops</a>
    <a href="/statements" class="{% block nav_statements %}{% endblock %}"><span class="fk">F7</span>Statements</a>
    <a href="/standing-orders" class="{% block nav_so %}{% endblock %}"><span class="fk">F9</span>Standing Orders</a>
+   <a href="/ops" class="{% block nav_ops %}{% endblock %}"><span class="fk">F11</span>Ops / EOD Batch</a>
    <a href="/api/v1/health"><span class="fk">F8</span>API Health</a>
    <a href="/logout"><span class="fk">F12</span>Sign Off</a>
    <div class="side-box">FICTIONAL BANK<br>SYNTHETIC DATA ONLY<br>FEE EXT <b>€0.50</b><br><span class="sig">Lily supervises ✎</span></div>
@@ -86,7 +87,7 @@ footer{max-width:1240px;margin:0 auto 26px;padding:0 6px;font-family:"IBM Plex M
  </div>
  <div class="fkeys">
   <a href="/"><b>F2</b> Inquiry</a><a href="/transfer"><b>F6</b> Transfer</a><a href="/statements"><b>F7</b> Statements</a>
-  <a href="/standing-orders"><b>F9</b> Standing Orders</a><a href="/api/v1/health"><b>F8</b> API Health</a>
+  <a href="/standing-orders"><b>F9</b> Standing Orders</a><a href="/ops"><b>F11</b> Ops/EOD</a><a href="/api/v1/health"><b>F8</b> API Health</a>
   <form method="post" action="/demo/reset" style="display:contents"><button type="submit"><b>F10</b> Reset Demo</button></form>
   <a href="/logout"><b>F12</b> Sign Off</a>
  </div>
@@ -100,6 +101,7 @@ document.addEventListener('keydown',function(e){
  else if(e.key==='F6'){e.preventDefault();location.href='/transfer';}
  else if(e.key==='F7'){e.preventDefault();location.href='/statements';}
  else if(e.key==='F9'){e.preventDefault();location.href='/standing-orders';}
+ else if(e.key==='F11'){e.preventDefault();location.href='/ops';}
  else if(e.key==='F8'){e.preventDefault();location.href='/api/v1/health';}
  else if(e.key==='F12'){e.preventDefault();location.href='/logout';}
 });

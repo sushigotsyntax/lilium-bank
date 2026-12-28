@@ -32,6 +32,10 @@ def create_app(db_path=None):
         a=actor()
         if not a: raise BankError("UNAUTHENTICATED","Demo login required.",401)
         return a
+    def require_ops():
+        a=require_actor()
+        if a[0]!="ops": raise BankError("FORBIDDEN","Ops role required.",403)
+        return a
     def own_account(aid):
         a=require_actor();acct=svc.account(aid)
         if a[0]=="ops": return acct
@@ -201,6 +205,43 @@ def create_app(db_path=None):
         summary=svc.run_due_standing_orders(
             b.get("business_date") or _date.today().isoformat(),a,corr())
         response.content_type="application/json";return json.dumps(summary)
+    # ---- ops tooling / reconciliation (LIL-FR-13/27) + COBOL EOD
+    # batch (LIL-FR-31). Ops role only (X-Demo-Actor: ops).
+    @app.get("/api/v1/reports/reconciliation")
+    @app.get("/api/v1/ops/reconciliation")
+    @api
+    def reconciliation():
+        require_ops();response.content_type="application/json"
+        return json.dumps(svc.reconciliation_report(
+            request.query.get("as_of") or None))
+    @app.get("/api/v1/reports/trial-balance")
+    @api
+    def trial_balance_report():
+        require_ops();response.content_type="application/json"
+        report=svc.reconciliation_report(request.query.get("as_of") or None)
+        return json.dumps({"as_of":report["as_of"],
+            "trial_balance":report["trial_balance"],
+            "internal_accounts":report["internal_accounts"],
+            "healthy":report["healthy"]})
+    @app.post("/api/v1/ops/eod-batch")
+    @api
+    def run_eod():
+        a=require_ops();b=body()
+        from datetime import date as _date
+        run=svc.run_eod_batch(b.get("business_date") or _date.today().isoformat(),a,corr())
+        response.status=200 if run["replayed"] else 201
+        response.content_type="application/json";return json.dumps(run)
+    @app.get("/api/v1/ops/eod-batch/latest")
+    @api
+    def latest_eod():
+        require_ops();response.content_type="application/json"
+        return json.dumps({"batch_run":svc.eod_batch_latest()})
+    @app.get("/api/v1/ops/eod-batch/<business_date>")
+    @api
+    def eod_for_date(business_date):
+        require_ops();run=svc.eod_batch_for_date(business_date)
+        if run is None: raise BankError("NOT_FOUND","No EOD batch run for that business date.",404)
+        response.content_type="application/json";return json.dumps(run)
     @app.post("/api/v1/demo/reset")
     @api
     def reset():
@@ -220,6 +261,41 @@ def create_app(db_path=None):
     @app.get("/login")
     def login():
         response.set_cookie("lilium_actor","lily",path="/");redirect("/")
+    @app.get("/login/ops")
+    def login_ops():
+        response.set_cookie("lilium_actor","ops",path="/");redirect("/ops")
+    @app.get("/ops")
+    def ops_page():
+        a=actor()
+        if not a or a[0]!="ops": redirect("/login/ops")
+        from datetime import date as _date
+        return TPL.get_template("ops.html").render(
+            report=svc.reconciliation_report(request.query.get("as_of") or None),
+            batch=svc.eod_batch_latest(),
+            business_date=request.query.get("business_date") or _date.today().isoformat(),
+            result=None,error=None)
+    @app.post("/ops")
+    def ops_submit():
+        a=require_ops();f=request.forms
+        from datetime import date as _date
+        result=None;error=None;batch=svc.eod_batch_latest()
+        try:
+            if f.get("action")=="run-eod":
+                batch=svc.run_eod_batch(
+                    f.get("business_date") or _date.today().isoformat(),a,corr())
+                result=(f"EOD {batch['business_date']} "
+                        f"({'replayed - nothing posted' if batch['replayed'] else 'completed'}): "
+                        f"interest {batch['interest_total_minor']/100:.2f} EUR, "
+                        f"fees {batch['fee_total_minor']/100:.2f} EUR, "
+                        f"{batch['fee_skipped_count']} skipped. "
+                        f"Engine: {batch['engine_label']}.")
+        except BankError as e:
+            error=f"{e.code} - {e.message}"
+        return TPL.get_template("ops.html").render(
+            report=svc.reconciliation_report(),
+            batch=batch,
+            business_date=f.get("business_date") or _date.today().isoformat(),
+            result=result,error=error)
     @app.get("/logout")
     def logout():
         response.delete_cookie("lilium_actor",path="/");redirect("/")

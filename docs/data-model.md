@@ -122,10 +122,18 @@ minimised). Insert-only; no update/delete grants for the app user.
 idempotency key). Oracle sketch: `db/oracle/004_open_banking.sql`;
 detail in docs/open-banking.md / ADR 0006.
 
+### EOD batch tables (built 28 Dec 2026, LIL-FR-31)
+`batch_run` (one row per business date — the idempotency key;
+engine, totals, and the extract/postings/report files as text) and
+`batch_run_item` (per-account interest/fee/fee-skipped rows linked to
+their journal entries; UNIQUE per run+account+kind).
+INT-INTEREST-EXPENSE joined the internal chart of accounts. Oracle
+sketch: `db/oracle/005_eod_batch_ops.sql`; detail in
+docs/eod-batch.md / ADR 0007.
+
 ### Later-module tables (recorded, not yet designed in detail)
-`card`, `card_hold` (cards), `loan`, `repayment_schedule` (loans),
-`batch_run`, `batch_file` (COBOL batch). Named here so slice-1 naming
-does not collide with them later.
+`card`, `card_hold` (cards), `loan`, `repayment_schedule` (loans).
+Named here so slice-1 naming does not collide with them later.
 
 ## 4. Key constraints and invariants
 

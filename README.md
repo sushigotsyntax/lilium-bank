@@ -29,8 +29,8 @@ and it is designed to sit alongside three sibling tools:
 agreed before implementation began, in the same way a systems analyst
 would work on a real core-banking change. Slices 1–3 (ledger, transfers,
 statements, standing orders) and the Open Banking module (LIL-FR-30) are
-built and tested — v0.4.0, 38 tests. See "Slices 1–3" and "Open Banking
-module" below.
+built and tested — v0.5.0, 58 tests. See "Slices 1–3", "Open Banking
+module" and "COBOL EOD batch + ops reconciliation" below.
 
 ## Documentation map
 
@@ -43,14 +43,16 @@ module" below.
 | [docs/test-strategy.md](docs/test-strategy.md) | Test layers, traceability, the QAlytics evidence loop |
 | [docs/roadmap.md](docs/roadmap.md) | Vertical slices in order, each with exit criteria |
 | [docs/open-banking.md](docs/open-banking.md) | Open Banking module: TPP registry, consent/SCA, AIS/PIS endpoints, requirements trace, BankApiScope compatibility, honest scope |
-| [docs/adr/](docs/adr/) | Architecture decision records 0001–0006 |
+| [docs/eod-batch.md](docs/eod-batch.md) | COBOL EOD batch + ops reconciliation: file contract, interest/fee rules, engine honesty, SCR-OPS-01 |
+| [cobol/README.md](cobol/README.md) | LILEOD01 fixed-width file contract (extract/postings/report layouts) |
+| [docs/adr/](docs/adr/) | Architecture decision records 0001–0007 |
 | [db/oracle/001_schema.sql](db/oracle/001_schema.sql) | Oracle DDL sketch (documentation, not yet applied anywhere) |
 
 ## Decided stack (not casually replaceable)
 
 Python, Bottle, Jinja2, HTML/CSS/JavaScript, Apache + mod_wsgi,
-Oracle Database + PL/SQL, Redis, REST APIs, Docker, COBOL (batch module,
-later), structured JSON logging. Rationale and trade-offs:
+Oracle Database + PL/SQL, Redis, REST APIs, Docker, COBOL (GnuCOBOL EOD
+batch module), structured JSON logging. Rationale and trade-offs:
 [ADR 0001](docs/adr/0001-decided-stack.md).
 
 One honest sequencing note: the target database is Oracle. A future public
@@ -145,5 +147,39 @@ on purpose): `tpp-ais-demo`/`ais-demo-secret`,
 
 Honest scope: no mTLS, no eIDAS QWAC/QSEAL, no request signing, no real
 SCA device or PSU redirect — see [docs/open-banking.md](docs/open-banking.md)
-and [ADR 0006](docs/adr/0006-open-banking-module.md). 38 tests total
-(15 Open Banking).
+and [ADR 0006](docs/adr/0006-open-banking-module.md).
+
+## COBOL EOD batch + ops reconciliation (LIL-FR-31/13/27, v0.5.0)
+
+End-of-day batch as a real GnuCOBOL program (`cobol/lileod01.cbl`):
+the Python core writes a fixed-width 80-byte extract (accounts,
+derived balances, rate, fee, business date), COBOL computes
+postings + a trial-balance report, Python validates and imports
+them as balanced journal entries. Savings interest 2.50% p.a.
+ACT/365 daily (Lily's €10,000 earns €0.68/day), €2.50 monthly fee
+on current accounts on month-end business dates only — insufficient
+funds or frozen accounts are skipped in full with a reason code,
+never partially charged. One run per business date; re-running
+replays the stored run and posts nothing.
+
+Engine honesty: the Docker image and CI install `gnucobol`, so the
+compiled COBOL program is what runs there (compile-and-run test
+asserts its postings file is byte-identical to the simulation's).
+Where no `cobc` exists, a Python simulation of the same file
+contract runs and is labelled as such in the API
+(`engine`/`cobol_executed`/`engine_label`), the report, the UI and
+the audit trail — COBOL execution is never faked.
+
+Ops reconciliation (SCR-OPS-01 at `/ops`, ops sign-on): trial
+balance with unbalanced-entry detection, INT-SUSPENSE vs queued
+external transfers, INT-SETTLEMENT vs settled, queued ageing
+buckets (0-1/2-3/4-7/8-30/31+ days), transfers by state, held
+items, exceptions. API: `POST /api/v1/ops/eod-batch`,
+`GET /api/v1/ops/eod-batch/latest`,
+`GET /api/v1/reports/reconciliation`,
+`GET /api/v1/reports/trial-balance` (ops role). Detail:
+[docs/eod-batch.md](docs/eod-batch.md),
+[ADR 0007](docs/adr/0007-cobol-eod-batch-and-ops.md). 58 tests total
+(20 EOD/ops; the COBOL compile/run test runs where cobc is
+installed, the MXscope validation test where the sibling repo is
+present — both skip cleanly elsewhere).

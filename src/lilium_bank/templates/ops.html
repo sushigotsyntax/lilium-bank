@@ -1,0 +1,118 @@
+{% extends "base.html" %}{% block nav_ops %}on{% endblock %}{% block body %}
+<div class="screen-head"><h1>Ops &amp; Reconciliation</h1><span class="code">SCR-OPS-01</span>
+<span class="right">LIL-FR-13/27 · COBOL EOD batch LIL-FR-31</span></div>
+{% if result %}<p class="ok">{{ result }}</p>{% endif %}
+{% if error %}<p class="err">{{ error }}</p>{% endif %}
+
+<div class="panel"><h3>Reconciliation — as of {{ report.as_of }}
+{% if report.healthy %}· ✓ HEALTHY{% else %}· ⚠ EXCEPTIONS{% endif %}</h3>
+<dl class="kv">
+<div><dt>Trial balance (net)</dt><dd>{{ report.trial_balance.net_minor }} minor
+{% if report.trial_balance.balanced %}✓ BALANCED{% endif %}</dd></div>
+<div><dt>Total credits / debits</dt><dd>{{ report.trial_balance.total_credits_minor|eur }}
+/ {{ report.trial_balance.total_debits_minor|eur }}</dd></div>
+<div><dt>Journal entries / postings</dt><dd>{{ report.trial_balance.journal_entry_count }}
+/ {{ report.trial_balance.posting_count }}</dd></div>
+<div><dt>Unbalanced entries</dt><dd>{{ report.trial_balance.unbalanced_journal_entries|length }}</dd></div>
+<div><dt>Suspense INT-SUSPENSE</dt><dd>{{ report.suspense.balance_minor|eur }}
+{% if report.suspense.matches_queued %}✓ = queued external{% else %}⚠ diff {{ report.suspense.difference_minor }} minor{% endif %}</dd></div>
+<div><dt>Queued external</dt><dd>{{ report.suspense.queued_external_count }} ·
+{{ report.suspense.queued_external_total_minor|eur }}</dd></div>
+<div><dt>Settlement INT-SETTLEMENT</dt><dd>{{ report.settlement.balance_minor|eur }}
+{% if report.settlement.matches_settled %}✓ = settled external{% else %}⚠ diff {{ report.settlement.difference_minor }} minor{% endif %}</dd></div>
+<div><dt>Held transfers</dt><dd>{{ report.held_transfers|length }}</dd></div>
+</dl>
+<p class="mono">{{ report.trial_balance.cached_balance_note }}</p>
+<form method="get" action="/ops"><div class="form-grid">
+<label>As-of date<input type="date" name="as_of" value="{{ report.as_of }}"></label>
+</div><p><button class="btn alt" type="submit">RE-RUN REPORT →</button></p></form>
+</div>
+
+<div class="panel"><h3>Internal accounts</h3>
+<div class="tbl"><table>
+<thead><tr><th>Account</th><th class="num">Derived balance</th></tr></thead>
+<tbody>{% for a in report.internal_accounts %}<tr>
+<td class="mono">{{ a.account_number }}</td>
+<td class="num">{{ a.balance_minor|eur if a.balance_minor is not none else "not seeded" }}</td>
+</tr>{% endfor %}</tbody></table></div></div>
+
+<div class="panel"><h3>Queued external transfers — ageing</h3>
+<div class="tbl"><table>
+<thead><tr><th>Bucket (days)</th><th class="num">Count</th><th class="num">Total</th></tr></thead>
+<tbody>{% for b in report.queued_external_ageing.buckets %}<tr>
+<td class="mono">{{ b.bucket }}</td><td class="num">{{ b.count }}</td>
+<td class="num">{{ b.total_minor|eur }}</td></tr>{% endfor %}</tbody></table></div>
+<div class="tbl"><table>
+<thead><tr><th>Transfer</th><th>Creditor</th><th class="num">Amount</th>
+<th>Created</th><th class="num">Age (days)</th><th>Bucket</th></tr></thead>
+<tbody>{% for t in report.queued_external_ageing['items'] %}<tr>
+<td class="mono">TR-{{ t.transfer_id }}</td>
+<td>{{ t.creditor_name }}<br><span class="mono">{{ t.creditor_iban }}</span></td>
+<td class="num">{{ t.amount_minor|eur }}</td>
+<td class="mono">{{ t.created_at[:10] }}</td>
+<td class="num">{{ t.age_days }}</td><td class="mono">{{ t.ageing_bucket }}</td>
+</tr>{% else %}<tr><td colspan="6" class="mono">Nothing queued in suspense.</td></tr>
+{% endfor %}</tbody></table></div></div>
+
+<div class="panel"><h3>Transfers by state</h3>
+<div class="tbl"><table>
+<thead><tr><th>State</th><th class="num">Count</th><th class="num">Total</th></tr></thead>
+<tbody>{% for s in report.transfers_by_state %}<tr>
+<td><span class="st {{ s.state }}">{{ s.state|upper }}</span></td>
+<td class="num">{{ s.count }}</td><td class="num">{{ s.total_minor|eur }}</td>
+</tr>{% else %}<tr><td colspan="3" class="mono">No transfers yet.</td></tr>
+{% endfor %}</tbody></table></div></div>
+
+<div class="panel"><h3>Exceptions</h3>
+<div class="tbl"><table>
+<thead><tr><th>Type</th><th>Severity</th><th>Detail</th></tr></thead>
+<tbody>{% for e in report.exceptions %}<tr>
+<td class="mono">{{ e.type }}</td><td class="mono">{{ e.severity|upper }}</td>
+<td>{{ e.detail }}</td></tr>
+{% else %}<tr><td colspan="3" class="mono">No exceptions. Ledger, suspense
+and settlement all agree.</td></tr>{% endfor %}</tbody></table></div></div>
+
+<div class="panel"><h3>End-of-day batch — COBOL LILEOD01 (LIL-FR-31)</h3>
+<p class="mono">Savings interest 2.50% p.a. ACT/365, one day per run,
+half-up to minor units. Monthly fee €2.50 on current accounts, month-end
+business dates only; insufficient funds or frozen = fee skipped in full,
+never partial. One run per business date — re-running a date replays the
+stored run and posts nothing. Where GnuCOBOL (cobc) is available the real
+COBOL program is compiled and executed; otherwise a Python simulation of
+the same fixed-width file contract runs and is labelled as such — COBOL
+execution is never faked.</p>
+<form method="post" action="/ops">
+<input type="hidden" name="action" value="run-eod">
+<div class="form-grid">
+<label>Business date<input type="date" name="business_date" value="{{ business_date }}"></label>
+</div>
+<p><button class="btn" type="submit">RUN EOD BATCH →</button></p>
+</form>
+{% if batch %}
+<dl class="kv">
+<div><dt>Last run</dt><dd class="mono">{{ batch.business_date }} ·
+{{ batch.idempotency_key }} · {{ batch.status|upper }}
+{% if batch.replayed %}· REPLAYED (nothing posted){% endif %}</dd></div>
+<div><dt>Engine</dt><dd>{{ batch.engine }} — {{ batch.engine_label }}</dd></div>
+<div><dt>Accounts processed</dt><dd>{{ batch.accounts_processed }}</dd></div>
+<div><dt>Interest posted</dt><dd>{{ batch.interest_posting_count }} ·
+{{ batch.interest_total_minor|eur }}</dd></div>
+<div><dt>Fees posted / skipped</dt><dd>{{ batch.fee_posting_count }} ·
+{{ batch.fee_total_minor|eur }} / {{ batch.fee_skipped_count }} skipped</dd></div>
+<div><dt>Trial balance after</dt><dd>{{ batch.trial_balance_minor }} minor</dd></div>
+</dl>
+{% if batch.exceptions %}<div class="tbl"><table>
+<thead><tr><th>Fee skipped — account</th><th>Reason</th><th class="num">Attempted</th><th>Detail</th></tr></thead>
+<tbody>{% for e in batch.exceptions %}<tr>
+<td class="mono">{{ e.account_number }}</td><td class="mono">{{ e.reason_code }}</td>
+<td class="num">{{ e.amount_minor|eur }}</td><td>{{ e.detail }}</td>
+</tr>{% endfor %}</tbody></table></div>{% endif %}
+<details><summary class="mono">BATCH REPORT (trial-balance report from the batch program)</summary>
+<pre class="mono" style="white-space:pre-wrap;overflow-x:auto">{{ batch.report_text }}</pre></details>
+<details><summary class="mono">INPUT EXTRACT (fixed-width, Python → COBOL)</summary>
+<pre class="mono" style="white-space:pre-wrap;overflow-x:auto">{{ batch.input_extract }}</pre></details>
+<details><summary class="mono">OUTPUT POSTINGS FILE (fixed-width, COBOL → Python)</summary>
+<pre class="mono" style="white-space:pre-wrap;overflow-x:auto">{{ batch.output_postings }}</pre></details>
+{% else %}<p class="mono">No EOD batch has run yet.</p>{% endif %}
+</div>
+{% endblock %}

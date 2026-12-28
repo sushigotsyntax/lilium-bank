@@ -4,6 +4,8 @@ import hashlib, json, logging, uuid
 from datetime import datetime, timezone
 from .errors import BankError
 from .iban import make_de_iban, valid_iban
+from .eod_batch import EodBatch
+from .ops import OpsReports
 from .standing_orders import StandingOrders
 from .statements import build_statement, camt053_xml
 log=logging.getLogger("lilium")
@@ -11,7 +13,7 @@ EXTERNAL_FEE_MINOR=50  # EUR 0.50, visible fee posting (BR-08)
 PER_TRANSFER_LIMIT_MINOR=1_000_000  # EUR 10,000 (BR-04)
 def now(): return datetime.now(timezone.utc).isoformat()
 def money(minor,currency="EUR"): return {"amount_minor":minor,"currency":currency}
-class BankService(StandingOrders):
+class BankService(StandingOrders,EodBatch,OpsReports):
     def __init__(self,repo): self.repo=repo
     # ---- helpers
     def audit(self,actor,action,entity,eid,before,after,corr,detail=None):
@@ -22,10 +24,10 @@ class BankService(StandingOrders):
         r=self.repo.one("SELECT COALESCE(SUM(amount_minor),0) s FROM posting WHERE account_id=?",(account_id,));return r["s"]
     def trial_balance(self):
         r=self.repo.one("SELECT COALESCE(SUM(amount_minor),0) s FROM posting");return r["s"]
-    def post_entry(self,entry_type,postings,corr,narrative,reverses=None):
+    def post_entry(self,entry_type,postings,corr,narrative,reverses=None,value_date=None):
         if sum(p[1] for p in postings)!=0: raise BankError("INTERNAL_ERROR","Unbalanced journal entry refused.",500)
         cur=self.repo.execute("INSERT INTO journal_entry(entry_type,value_date,booking_timestamp,correlation_id,reverses_entry_id,narrative) VALUES(?,?,?,?,?,?)",
-            (entry_type,now()[:10],now(),corr,reverses,narrative));eid=cur.lastrowid
+            (entry_type,value_date or now()[:10],now(),corr,reverses,narrative));eid=cur.lastrowid
         for i,(acct,amt) in enumerate(postings,1):
             self.repo.execute("INSERT INTO posting(entry_id,account_id,amount_minor,currency,sequence_no) VALUES(?,?,?,?,?)",(eid,acct,amt,"EUR",i))
         return eid

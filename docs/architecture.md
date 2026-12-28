@@ -17,7 +17,7 @@
 | Cache / ephemeral | Redis | Session store and rate-limit counters where available; never a source of truth for money |
 | Integration | REST APIs (JSON) | Documented in [api-spec.md](api-spec.md) |
 | Containerisation | Docker | Reproducible dev environment, including Oracle XE |
-| Legacy batch | COBOL (later module) | End-of-day batch with a file contract, ADR 0005 |
+| Legacy batch | COBOL (GnuCOBOL) | EOD interest/fee batch LILEOD01 with a fixed-width file contract, ADR 0007; labelled Python simulation only where cobc is absent |
 | Observability | Structured JSON logging | Correlation IDs end to end, LIL-NFR-03 |
 
 The stack is decided and not casually replaceable. Sequencing is flexible:

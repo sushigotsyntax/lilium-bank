@@ -6,9 +6,13 @@ from .service import now
 def seed(svc):
     repo=svc.repo
     seed_tpps(repo)  # Open Banking TPP registry; idempotent, also post-reset
+    # Internal chart of accounts (LIL-FR-12), ensured idempotently so a
+    # database seeded by an earlier version gains new internal accounts
+    # (INT-INTEREST-EXPENSE arrived with the EOD batch, LIL-FR-31).
+    for num in ["INT-EQUITY","INT-SUSPENSE","INT-FEE-INCOME","INT-SETTLEMENT","INT-INTEREST-EXPENSE"]:
+        if not repo.one("SELECT account_id FROM account WHERE account_number=?",(num,)):
+            repo.execute("INSERT INTO account(account_number,iban,account_type,currency,status,opened_at) VALUES(?,NULL,'internal','EUR','open',?)",(num,now()))
     if repo.one("SELECT COUNT(*) n FROM customer")["n"]: return
-    for num in ["INT-EQUITY","INT-SUSPENSE","INT-FEE-INCOME","INT-SETTLEMENT"]:
-        repo.execute("INSERT INTO account(account_number,iban,account_type,currency,status,opened_at) VALUES(?,NULL,'internal','EUR','open',?)",(num,now()))
     actor=("ops","seed");corr="seed-correlation"
     lily=svc.create_customer("Lily Luu","lily.luu@example.invalid",actor,corr)
     svc.kyc_decision(lily["customer_id"],"verified",actor,corr)
