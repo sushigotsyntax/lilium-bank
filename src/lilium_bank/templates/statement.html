@@ -1,0 +1,32 @@
+{% extends "base.html" %}{% block nav_statements %}on{% endblock %}{% block body %}
+<div class="screen-head"><h1>Statements</h1><span class="code">SCR-STMT-01</span>
+<span class="right">camt.053-flavoured export · MXscope-validated subset, not scheme-certified</span></div>
+<div class="panel"><h3>Statement parameters</h3>
+<form method="get" action="/statements"><div class="form-grid">
+<label>Account<select name="account">{% for a in accounts %}
+<option value="{{ a.account_id }}" {% if a.account_id == account_id %}selected{% endif %}>{{ a.account_type|upper }} · {{ a.iban }} · {{ a.balance.amount_minor|eur }}</option>{% endfor %}</select></label>
+<label>Period from<input type="date" name="from" value="{{ statement.period.from }}"></label>
+<label>Period to<input type="date" name="to" value="{{ statement.period.to }}"></label>
+</div><p><button class="btn" type="submit">GENERATE STATEMENT →</button>
+<a class="btn alt" href="/accounts/{{ account_id }}/statement.xml?from={{ statement.period.from }}&amp;to={{ statement.period.to }}">DOWNLOAD camt.053 XML ↓</a></p></form></div>
+<div class="panel"><h3>{{ statement.statement_id }} · {{ statement.account.owner_name }} · {{ statement.account.iban }}</h3>
+<dl class="kv">
+<div><dt>Opening balance (OPBD)</dt><dd>{{ statement.opening_balance_minor|eur }}</dd></div>
+<div><dt>Total credits</dt><dd>{{ statement.total_credits_minor|eur }}</dd></div>
+<div><dt>Total debits</dt><dd>{{ statement.total_debits_minor|eur }}</dd></div>
+<div><dt>Closing balance (CLBD)</dt><dd>{{ statement.closing_balance_minor|eur }}</dd></div>
+<div><dt>Balance proof</dt><dd>{% if statement.balance_proof.holds %}<span class="st settled">CLBD = OPBD + CREDITS − DEBITS ✓</span>{% else %}<span class="st returned">PROOF FAILED ✗</span>{% endif %}</dd></div>
+<div><dt>Entries</dt><dd>{{ statement.entry_count }}</dd></div>
+</dl></div>
+<div class="panel"><h3>Entries — running balance derived from postings</h3>
+<div class="tbl"><table><thead><tr><th>Value date</th><th>Reference</th><th>Narrative / counterparty</th><th class="num">Amount</th><th class="num">Running balance</th></tr></thead>
+<tbody>{% for e in statement.entries %}<tr>
+<td class="mono">{{ e.value_date }}</td>
+<td class="mono">{{ e.reference }}</td>
+<td>{{ e.narrative }}{% if e.counterparty and e.counterparty.name %}<br><span class="mono">{{ e.counterparty.name }}{% if e.counterparty.iban %} · {{ e.counterparty.iban }}{% endif %}</span>{% endif %}</td>
+<td class="num {% if e.amount_minor < 0 %}neg{% else %}pos{% endif %}">{{ e.amount_minor|eur }} {{ e.credit_debit }}</td>
+<td class="num">{{ e.running_balance_minor|eur }}</td></tr>
+{% else %}<tr><td colspan="5" class="mono">No postings in this period — OPBD carries to CLBD unchanged.</td></tr>{% endfor %}
+</tbody></table></div></div>
+<p class="mono">{{ statement.scope_note }}</p>
+{% endblock %}

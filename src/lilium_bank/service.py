@@ -4,6 +4,7 @@ import hashlib, json, logging, uuid
 from datetime import datetime, timezone
 from .errors import BankError
 from .iban import make_de_iban, valid_iban
+from .statements import build_statement, camt053_xml
 log=logging.getLogger("lilium")
 EXTERNAL_FEE_MINOR=50  # EUR 0.50, visible fee posting (BR-08)
 PER_TRANSFER_LIMIT_MINOR=1_000_000  # EUR 10,000 (BR-04)
@@ -141,3 +142,9 @@ class BankService:
         self.repo.execute("UPDATE transfer SET state='returned',reason_code='CUST' WHERE transfer_id=?",(tid,))
         self.audit(actor,"transfer.reversed","transfer",tid,"settled","returned",corr)
         return self.transfer(cur.lastrowid)
+
+    # ---- statements (slice 2, LIL-FR-25/26)
+    def statement(self,account_id,date_from=None,date_to=None):
+        return build_statement(self,account_id,date_from,date_to)
+    def statement_camt053(self,account_id,date_from=None,date_to=None):
+        return camt053_xml(self.statement(account_id,date_from,date_to))

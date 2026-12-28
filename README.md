@@ -72,7 +72,7 @@ target architecture.
 © 2026 Manvi Singh. All rights reserved. This is a private portfolio
 repository; no licence is granted to use, copy or redistribute its contents.
 
-## Slice 1 — run it (28 Dec 2026)
+## Slices 1–2 — run it (28 Dec 2026)
 
 Foundation + external-transfer core: customers/KYC-lite, accounts
 (DE IBAN, BIC `LILMDEFFXXX`), double-entry ledger with derived balances,
@@ -83,6 +83,15 @@ REST `/api/v1`, Jinja UI. SQLite demo adapter; Oracle DDL/PL/SQL in
 `POST /api/v1/demo/reset`; hosted demo also resets nightly.
 Defaults approved 28 Dec 2026: no overdraft by default (arranged limit
 field exists), EUR only, statements before standing orders.
+
+Slice 2 (28 Dec 2026) adds statements (LIL-FR-25/26): per account/period
+OPBD, entries with running balance and counterparty where known, credits/
+debits totals, CLBD and a balance proof (CLBD = OPBD + credits - debits),
+plus a camt.053.001.08-flavoured XML export
+(`GET /api/v1/accounts/{id}/statement.xml`, UI at `/statements`) that the
+test suite validates with MXscope under the SEPA and generic profiles —
+zero findings. Honest scope: a documented camt.053 subset, MXscope-
+validated, not scheme-certified. 16 tests.
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -e ".[test]"

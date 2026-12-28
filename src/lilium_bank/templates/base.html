@@ -76,6 +76,7 @@ footer{max-width:1240px;margin:0 auto 26px;padding:0 6px;font-family:"IBM Plex M
    <div class="side-head">OPERATIONS MENU</div>
    <a href="/" class="{% block nav_home %}{% endblock %}"><span class="fk">F2</span>Customer Inquiry</a>
    <a href="/transfer" class="{% block nav_transfer %}{% endblock %}"><span class="fk">F6</span>Transfer Ops</a>
+   <a href="/statements" class="{% block nav_statements %}{% endblock %}"><span class="fk">F7</span>Statements</a>
    <a href="/api/v1/health"><span class="fk">F8</span>API Health</a>
    <a href="/logout"><span class="fk">F12</span>Sign Off</a>
    <div class="side-box">FICTIONAL BANK<br>SYNTHETIC DATA ONLY<br>FEE EXT <b>€0.50</b><br><span class="sig">Lily supervises ✎</span></div>
@@ -83,7 +84,7 @@ footer{max-width:1240px;margin:0 auto 26px;padding:0 6px;font-family:"IBM Plex M
   <main>{% block body %}{% endblock %}</main>
  </div>
  <div class="fkeys">
-  <a href="/"><b>F2</b> Inquiry</a><a href="/transfer"><b>F6</b> Transfer</a>
+  <a href="/"><b>F2</b> Inquiry</a><a href="/transfer"><b>F6</b> Transfer</a><a href="/statements"><b>F7</b> Statements</a>
   <a href="/api/v1/health"><b>F8</b> API Health</a>
   <form method="post" action="/demo/reset" style="display:contents"><button type="submit"><b>F10</b> Reset Demo</button></form>
   <a href="/logout"><b>F12</b> Sign Off</a>
@@ -96,6 +97,7 @@ footer{max-width:1240px;margin:0 auto 26px;padding:0 6px;font-family:"IBM Plex M
 document.addEventListener('keydown',function(e){
  if(e.key==='F2'){e.preventDefault();location.href='/';}
  else if(e.key==='F6'){e.preventDefault();location.href='/transfer';}
+ else if(e.key==='F7'){e.preventDefault();location.href='/statements';}
  else if(e.key==='F8'){e.preventDefault();location.href='/api/v1/health';}
  else if(e.key==='F12'){e.preventDefault();location.href='/logout';}
 });

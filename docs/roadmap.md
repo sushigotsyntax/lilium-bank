@@ -32,7 +32,7 @@ QAlytics evidence loop wired in CI.
 - Demo joins Sushi Labs labelled honestly (fictional, synthetic, SQLite
   adapter, reset policy stated).
 
-## Slice 2 — External SEPA-style transfers and statements
+## Slice 2 — External SEPA-style transfers and statements (built 28 Dec 2026)
 
 **Scope:** LIL-FR-04, 08, 17–22, 25–26. Lifecycle with simulation hook,
 suspense accounting, returns with reason codes, cut-offs, camt.053-flavoured

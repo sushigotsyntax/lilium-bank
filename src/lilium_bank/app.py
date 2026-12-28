@@ -103,6 +103,20 @@ def create_app(db_path=None):
     def get_postings(aid):
         own_account(aid);response.content_type="application/json"
         return json.dumps({"postings":svc.postings(aid,int(request.query.get("limit",50)))})
+    @app.get("/api/v1/accounts/<aid:int>/statement")
+    @api
+    def get_statement(aid):
+        own_account(aid);response.content_type="application/json"
+        return json.dumps(svc.statement(aid,request.query.get("from") or None,request.query.get("to") or None))
+    @app.get("/api/v1/accounts/<aid:int>/statement/camt053")
+    @app.get("/api/v1/accounts/<aid:int>/statement.xml")
+    @api
+    def get_statement_camt053(aid):
+        own_account(aid)
+        xml=svc.statement_camt053(aid,request.query.get("from") or None,request.query.get("to") or None)
+        response.content_type="application/xml"
+        response.headers["Content-Disposition"]=f'attachment; filename="lilium-camt053-{aid}.xml"'
+        return xml
     @app.post("/api/v1/transfers/internal")
     @api
     def internal():
@@ -154,6 +168,22 @@ def create_app(db_path=None):
         try: acct=own_account(aid)
         except BankError: redirect("/login")
         return TPL.get_template("account.html").render(account=acct,postings=svc.postings(aid))
+    @app.get("/statements")
+    def statements_page():
+        a=actor()
+        if not a: redirect("/login")
+        accounts=svc.accounts_for(a[1]) if a[0]=="customer" else [svc.account(r["account_id"]) for r in repo.all("SELECT account_id FROM account WHERE account_type!='internal'")]
+        aid=int(request.query.get("account") or accounts[0]["account_id"])
+        own_account(aid)
+        stmt=svc.statement(aid,request.query.get("from") or None,request.query.get("to") or None)
+        return TPL.get_template("statement.html").render(accounts=accounts,statement=stmt,account_id=aid)
+    @app.get("/accounts/<aid:int>/statement.xml")
+    def statement_download(aid):
+        try: own_account(aid)
+        except BankError: redirect("/login")
+        response.content_type="application/xml"
+        response.headers["Content-Disposition"]=f'attachment; filename="lilium-camt053-{aid}.xml"'
+        return svc.statement_camt053(aid,request.query.get("from") or None,request.query.get("to") or None)
     @app.get("/transfer")
     def transfer_page():
         a=actor()
