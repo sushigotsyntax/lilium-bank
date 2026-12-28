@@ -134,9 +134,14 @@ def _parse_valid_until(value):
 class OpenBankingService:
     """AIS/PIS rules over BankService. No HTTP here; routes below adapt."""
 
-    def __init__(self, bank):
+    def __init__(self, bank, clock=None):
         self.bank = bank
         self.repo = bank.repo
+        # Injectable clock (returns an aware datetime) so the
+        # frequencyPerDay calendar-day boundary is testable; the
+        # default is real UTC now. Optional kwarg: existing
+        # OpenBankingService(bank) construction is unchanged.
+        self._clock = clock or (lambda: datetime.now(timezone.utc))
 
     def _log(self, event, corr, **fields):
         # Structured JSON, metadata only — never secrets or bodies.
@@ -218,7 +223,11 @@ class OpenBankingService:
     # received -> valid (SCA approve) | rejected (SCA deny)
     # received|valid -> expired (validUntil passes) | terminatedByTpp (DELETE)
     def create_consent(self, token, body, corr):
+        if not isinstance(body, dict):
+            raise _format_error("Consent body must be a JSON object.")
         access = body.get("access") or {}
+        if not isinstance(access, dict):
+            raise _format_error("access must be a JSON object.")
         customer_id = self._psu()
         if access.get("allAccounts") == "allAccounts":
             accounts = ["*"]
@@ -242,21 +251,23 @@ class OpenBankingService:
                     + ", ".join(unknown) + ".")
             accounts = ibans
         valid_until = _parse_valid_until(body.get("validUntil"))
-        try:
-            frequency = int(body.get("frequencyPerDay", 4))
-        except (TypeError, ValueError):
-            raise _format_error("frequencyPerDay must be an integer.")
+        frequency = body.get("frequencyPerDay", 4)
+        if isinstance(frequency, bool) or not isinstance(frequency, int) \
+                or not 1 <= frequency <= 100:
+            raise _format_error(
+                "frequencyPerDay must be an integer between 1 and 100.")
         consent_id = "consent-" + uuid.uuid4().hex
-        self.repo.execute(
-            "INSERT INTO ob_consent(consent_id,client_id,customer_id,"
-            "access_accounts,recurring,valid_until,frequency_per_day,status,"
-            "created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
-            (consent_id, token["client_id"], customer_id,
-             json.dumps(accounts), 1 if body.get("recurringIndicator") else 0,
-             valid_until.isoformat(), frequency, "received", now(), now()))
-        self._audit(token["client_id"], "ob.consent.created", "ob_consent",
-                    consent_id, None, "received", corr,
-                    {"access": accounts})
+        with self.repo.transaction():
+            self.repo.execute(
+                "INSERT INTO ob_consent(consent_id,client_id,customer_id,"
+                "access_accounts,recurring,valid_until,frequency_per_day,status,"
+                "created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                (consent_id, token["client_id"], customer_id,
+                 json.dumps(accounts), 1 if body.get("recurringIndicator") else 0,
+                 valid_until.isoformat(), frequency, "received", now(), now()))
+            self._audit(token["client_id"], "ob.consent.created", "ob_consent",
+                        consent_id, None, "received", corr,
+                        {"access": accounts})
         self._log("ob.consent_created", corr, consent_id=consent_id,
                   client_id=token["client_id"])
         return self._consent_view(self._consent_row(consent_id))
@@ -270,12 +281,13 @@ class OpenBankingService:
         expired whether or not anyone ran a batch job."""
         if row["status"] in ("received", "valid") \
                 and row["valid_until"] < now():
-            self.repo.execute(
-                "UPDATE ob_consent SET status='expired',updated_at=? "
-                "WHERE consent_id=?", (now(), row["consent_id"]))
-            self._audit(row["client_id"], "ob.consent.expired", "ob_consent",
-                        row["consent_id"], row["status"], "expired", corr)
-            return self._consent_row(row["consent_id"])
+            with self.repo.transaction():
+                self.repo.execute(
+                    "UPDATE ob_consent SET status='expired',updated_at=? "
+                    "WHERE consent_id=?", (now(), row["consent_id"]))
+                self._audit(row["client_id"], "ob.consent.expired", "ob_consent",
+                            row["consent_id"], row["status"], "expired", corr)
+                return self._consent_row(row["consent_id"])
         return row
 
     def _owned_consent(self, token, consent_id, corr):
@@ -312,12 +324,13 @@ class OpenBankingService:
     def delete_consent(self, token, consent_id, corr):
         row = self._owned_consent(token, consent_id, corr)
         if row["status"] != "terminatedByTpp":
-            self.repo.execute(
-                "UPDATE ob_consent SET status='terminatedByTpp',updated_at=? "
-                "WHERE consent_id=?", (now(), consent_id))
-            self._audit(token["client_id"], "ob.consent.terminatedByTpp",
-                        "ob_consent", consent_id, row["status"],
-                        "terminatedByTpp", corr)
+            with self.repo.transaction():
+                self.repo.execute(
+                    "UPDATE ob_consent SET status='terminatedByTpp',updated_at=? "
+                    "WHERE consent_id=?", (now(), consent_id))
+                self._audit(token["client_id"], "ob.consent.terminatedByTpp",
+                            "ob_consent", consent_id, row["status"],
+                            "terminatedByTpp", corr)
             self._log("ob.consent_terminated", corr, consent_id=consent_id)
         return {"consentStatus": "terminatedByTpp"}
 
@@ -340,12 +353,13 @@ class OpenBankingService:
                 f"Consent in status '{row['status']}' cannot be authorised.")
         status = "valid" if decision == "approve" else "rejected"
         sca = "finalised" if decision == "approve" else "failed"
-        self.repo.execute(
-            "UPDATE ob_consent SET status=?,sca_status=?,updated_at=? "
-            "WHERE consent_id=?", (status, sca, now(), consent_id))
-        self._audit(token["client_id"], f"ob.consent.sca.{decision}",
-                    "ob_consent", consent_id, "received", status, corr)
-        self._log("ob.consent_sca", corr, consent_id=consent_id,
+        with self.repo.transaction():
+            self.repo.execute(
+                "UPDATE ob_consent SET status=?,sca_status=?,updated_at=? "
+                "WHERE consent_id=?", (status, sca, now(), consent_id))
+            self._audit(token["client_id"], f"ob.consent.sca.{decision}",
+                        "ob_consent", consent_id, "received", status, corr)
+            self._log("ob.consent_sca", corr, consent_id=consent_id,
                   decision=decision, status=status)
         return {"consentId": consent_id, "consentStatus": status,
                 "scaStatus": sca}
@@ -359,7 +373,41 @@ class OpenBankingService:
         if row["status"] != "valid":
             raise _consent_invalid(
                 f"Consent status is '{row['status']}', not 'valid'.")
+        self._count_ais_access(row, corr)
         return row
+
+    def _count_ais_access(self, consent, corr):
+        """Enforce frequencyPerDay: at most that many AIS accesses
+        (accounts/account/balances/transactions requests) per consent
+        per UTC calendar day. Check-and-increment is one transaction,
+        so concurrent accesses cannot both slip past the limit. The
+        access that would exceed the limit is refused with the
+        Berlin-style 429 ACCESS_EXCEEDED and is not counted."""
+        limit = consent["frequency_per_day"]
+        if limit is None:
+            limit = 4
+        today = self._clock().date().isoformat()
+        with self.repo.transaction():
+            row = self.repo.one(
+                "SELECT access_count FROM ob_consent_access "
+                "WHERE consent_id=? AND access_date=?",
+                (consent["consent_id"], today))
+            used = row["access_count"] if row else 0
+            if used >= limit:
+                raise OBError(
+                    429, "ACCESS_EXCEEDED",
+                    f"frequencyPerDay limit of {limit} AIS accesses "
+                    f"for this consent is exhausted for {today} (UTC); "
+                    "retry on the next calendar day or with a new "
+                    "consent.")
+            self.repo.execute(
+                "INSERT INTO ob_consent_access(consent_id,access_date,"
+                "access_count) VALUES(?,?,1) ON CONFLICT(consent_id,"
+                "access_date) DO UPDATE SET "
+                "access_count=access_count+1",
+                (consent["consent_id"], today))
+        self._log("ob.ais_access", corr, consent_id=consent["consent_id"],
+                  access_date=today, used=used + 1, limit=limit)
 
     def _consented_accounts(self, consent):
         access = json.loads(consent["access_accounts"])
@@ -481,6 +529,8 @@ class OpenBankingService:
 
     # ---- PIS ----------------------------------------------------------
     def initiate_payment(self, token, body, idempotency_key, corr):
+        if not isinstance(body, dict):
+            raise _format_error("Payment body must be a JSON object.")
         debtor_iban = "".join(
             str((body.get("debtorAccount") or {}).get("iban") or "")
             .split()).upper()
@@ -524,20 +574,21 @@ class OpenBankingService:
         internal = self._account_by_iban(creditor_iban)
         fee = 0 if internal is not None else EXTERNAL_FEE_MINOR
         payment_id = "payment-" + uuid.uuid4().hex
-        self.repo.execute(
-            "INSERT INTO ob_payment(payment_id,client_id,debtor_account_id,"
-            "debtor_iban,creditor_iban,creditor_name,amount_minor,fee_minor,"
-            "currency,remittance,status,idempotency_key,request_hash,"
-            "correlation_id,created_at,updated_at)"
-            " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-            (payment_id, token["client_id"], debtor["account_id"], debtor_iban,
-             creditor_iban, creditor_name, amount_minor, fee, "EUR",
-             str(body.get("remittanceInformationUnstructured", "")), "RCVD",
-             idempotency_key, request_hash, corr, now(), now()))
-        self._audit(token["client_id"], "ob.payment.initiated", "ob_payment",
-                    payment_id, None, "RCVD", corr,
-                    {"amount_minor": amount_minor, "fee_minor": fee})
-        self._log("ob.payment_initiated", corr, payment_id=payment_id,
+        with self.repo.transaction():
+            self.repo.execute(
+                "INSERT INTO ob_payment(payment_id,client_id,debtor_account_id,"
+                "debtor_iban,creditor_iban,creditor_name,amount_minor,fee_minor,"
+                "currency,remittance,status,idempotency_key,request_hash,"
+                "correlation_id,created_at,updated_at)"
+                " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (payment_id, token["client_id"], debtor["account_id"], debtor_iban,
+                 creditor_iban, creditor_name, amount_minor, fee, "EUR",
+                 str(body.get("remittanceInformationUnstructured", "")), "RCVD",
+                 idempotency_key, request_hash, corr, now(), now()))
+            self._audit(token["client_id"], "ob.payment.initiated", "ob_payment",
+                        payment_id, None, "RCVD", corr,
+                        {"amount_minor": amount_minor, "fee_minor": fee})
+            self._log("ob.payment_initiated", corr, payment_id=payment_id,
                   client_id=token["client_id"], amount_minor=amount_minor,
                   fee_minor=fee)
         return self._payment_view(self._payment_row(payment_id)), False
@@ -638,31 +689,35 @@ class OpenBankingService:
                     "scaStatus": "finalised",
                     "tppMessages": [{"category": "WARNING", "code": exc.code,
                                      "text": exc.message}]}
-        self.repo.execute(
-            "UPDATE ob_payment SET status='ACTC',transfer_id=?,"
-            "sca_status='finalised',updated_at=? WHERE payment_id=?",
-            (transfer["transfer_id"], now(), payment_id))
-        self._audit(token["client_id"], "ob.payment.authorised", "ob_payment",
-                    payment_id, "RCVD", "ACTC", corr,
-                    {"transfer_id": transfer["transfer_id"],
-                     "transfer_state": transfer["state"]})
-        self._log("ob.payment_authorised", corr, payment_id=payment_id,
+        with self.repo.transaction():
+            self.repo.execute(
+                "UPDATE ob_payment SET status='ACTC',transfer_id=?,"
+                "sca_status='finalised',updated_at=? WHERE payment_id=?",
+                (transfer["transfer_id"], now(), payment_id))
+            self._audit(token["client_id"], "ob.payment.authorised", "ob_payment",
+                        payment_id, "RCVD", "ACTC", corr,
+                        {"transfer_id": transfer["transfer_id"],
+                         "transfer_state": transfer["state"]})
+            self._log("ob.payment_authorised", corr, payment_id=payment_id,
                   transfer_id=transfer["transfer_id"],
                   transfer_state=transfer["state"])
         return {**self._payment_view(self._payment_row(payment_id)),
                 "scaStatus": "finalised"}
 
     def _set_payment(self, row, status, corr, sca=None, reason_code=None):
-        self.repo.execute(
-            "UPDATE ob_payment SET status=?,sca_status=?,reason_code=?,"
-            "updated_at=? WHERE payment_id=?",
-            (status, sca, reason_code, now(), row["payment_id"]))
-        self._audit(row["client_id"], f"ob.payment.{status.lower()}",
-                    "ob_payment", row["payment_id"], row["status"], status,
-                    corr, {"reason_code": reason_code})
+        with self.repo.transaction():
+            self.repo.execute(
+                "UPDATE ob_payment SET status=?,sca_status=?,reason_code=?,"
+                "updated_at=? WHERE payment_id=?",
+                (status, sca, reason_code, now(), row["payment_id"]))
+            self._audit(row["client_id"], f"ob.payment.{status.lower()}",
+                        "ob_payment", row["payment_id"], row["status"], status,
+                        corr, {"reason_code": reason_code})
 
     # ---- funds confirmation (CBPII flavour) ---------------------------
     def funds_confirmation(self, token, body, corr):
+        if not isinstance(body, dict):
+            raise _format_error("Funds-confirmation body must be a JSON object.")
         iban = "".join(str((body.get("account") or {}).get("iban") or "")
                        .split()).upper()
         instructed = body.get("instructedAmount") or {}
@@ -700,6 +755,14 @@ def register_open_banking(app, bank, corr):
             response.status = exc.status
             body = OBError(exc.status, exc.code, exc.message).to_body(
                 request.corr)
+        except Exception:  # never an unhandled crash / gateway 502
+            log.exception(json.dumps(
+                {"event": "ob.unhandled_error",
+                 "correlation_id": request.corr}))
+            response.status = 500
+            body = OBError(500, "INTERNAL_ERROR",
+                           "Internal error; quote the correlation ID.").to_body(
+                request.corr)
         else:
             response.status = status
             body = result
@@ -709,8 +772,10 @@ def register_open_banking(app, bank, corr):
         return json.dumps(body)
 
     def body():
-        if request.json is not None:
+        if isinstance(request.json, dict):
             return request.json
+        if request.json is not None:
+            raise _format_error("Request body must be a JSON object.")
         if request.forms:  # OAuth2 form-encoded token requests
             return dict(request.forms)
         return {}
@@ -794,6 +859,18 @@ def register_open_banking(app, bank, corr):
         except OBError as exc:
             response.status = exc.status
             payload = exc.to_body(request.corr)
+        except BankError as exc:
+            response.status = exc.status
+            payload = OBError(exc.status, exc.code, exc.message).to_body(
+                request.corr)
+        except Exception:  # never an unhandled crash / gateway 502
+            log.exception(json.dumps(
+                {"event": "ob.unhandled_error",
+                 "correlation_id": request.corr}))
+            response.status = 500
+            payload = OBError(500, "INTERNAL_ERROR",
+                              "Internal error; quote the correlation ID.").to_body(
+                request.corr)
         response.content_type = "application/json"
         response.headers["X-Correlation-ID"] = request.corr
         response.headers["X-Request-ID"] = request.corr

@@ -50,6 +50,13 @@ an approve attempt on a lapsed consent returns `expired`/`failed`);
 `DELETE → terminatedByTpp`. AIS with a non-`valid`, foreign or missing
 consent is `403 CONSENT_INVALID`; an account outside the consent reads
 as `404 RESOURCE_UNKNOWN` (not-yours = not-found, api-spec §1).
+`frequencyPerDay` (integer 1–100, default 4) is enforced: each AIS
+accounts/account/balances/transactions request against a valid consent
+counts once per UTC calendar day (counted in `ob_consent_access`,
+check-and-increment in one transaction); the access that would exceed
+the limit is refused `429 ACCESS_EXCEEDED` in `tppMessages` shape and
+is not counted. A new consent, or the next calendar day, restores
+access. Consent status/authorisation calls do not count.
 
 Payment: `RCVD → ACTC` on SCA approve once posted to the ledger (external
 creditor: core transfer `queued` for settlement, €0.50 fee posting;
@@ -82,6 +89,7 @@ is accepted and both are echoed. Every state change writes an audit row
 | Idempotency replay/conflict | `initiate_payment`, state guard | `test_pis_idempotency_replay_conflict_and_double_authorise` |
 | `tppMessages`, correlation IDs | `OBError`, `register_open_banking` | `test_correlation_id_echoed_in_error_body`, error assertions throughout |
 | BankApiScope compatibility | `/v1` + `/oauth2/token` aliases | `test_bankapiscope_alias_paths_and_funds_confirmation`, `test_demo_reset_reseeds_tpp_registry` |
+| `frequencyPerDay` enforcement | `_count_ais_access`, `ob_consent_access` | `test_frequency_per_day_enforced_and_new_consent_allowed`, `test_frequency_per_day_resets_next_calendar_day`, `test_frequency_per_day_must_be_sane_integer` (in `tests/test_review_fixes.py`) |
 
 ## BankApiScope compatibility — and deliberate differences
 
@@ -103,17 +111,17 @@ Lilium.) Differences from the mock ASPSP, all deliberate:
 - Extra extension fields (`amountMinor`, `feeAmount`, `transferId`,
   `transferState`, `reasonCode`, `correlationId`) ride alongside the
   Berlin shapes; nothing Berlin-shaped was renamed or removed.
-- Demo reset is Lilium's `POST /api/v1/demo/reset` (demo-actor auth),
-  which also reseeds the TPP registry; there is no unauthenticated
-  `/test/reset`.
+- Demo reset is Lilium's `POST /api/v1/demo/reset` (ops demo actor
+  required in the standalone app), which also reseeds the TPP registry;
+  there is no unauthenticated `/test/reset`.
 
 ## Honest scope
 
 Inspired by Berlin Group NextGenPSD2; **not conformant, not certified,
 not a licensed ASPSP**. Not implemented: mTLS, eIDAS QWAC/QSEAL
 validation, request signing, FAPI, real SCA (redirect/decoupled/device),
-PSU authentication beyond the seeded demo PSU, frequency-per-day
-enforcement (stored only), UK OBIE variant, non-EUR payments. The SCA
+PSU authentication beyond the seeded demo PSU, UK OBIE variant,
+non-EUR payments. The SCA
 authorisations endpoint is a labelled simulation hook, as in
 BankApiScope.
 

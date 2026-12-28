@@ -17,7 +17,7 @@
 <option value="{{ a.account_id }}">{{ a.account_type|upper }} · {{ a.iban }}</option>{% endfor %}</select></label>
 <label>Creditor name (external)<input name="creditor_name"></label>
 <label>Creditor IBAN (external)<input name="creditor_iban" placeholder="DE89370400440532013000"></label>
-<label>Amount (EUR)<input name="amount" inputmode="decimal" required></label>
+<label>Amount (EUR, e.g. 12.34)<input name="amount" inputmode="decimal" placeholder="12.34" required></label>
 <label>Remittance information<input name="remittance"></label>
 </div>
 <p class="mono">Idempotency-Key: {{ idem }} — resubmitting this form replays, never double-posts.</p>

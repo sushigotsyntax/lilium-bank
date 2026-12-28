@@ -22,7 +22,17 @@
   Banking module: OAuth2 client-credentials for TPPs (ADR 0006).
 - Authorisation is role- and ownership-checked server-side on every route.
   A customer can never read another customer's account by guessing an ID:
-  not-found and not-yours return the same 404 shape.
+  not-found and not-yours return the same 404 shape. Debtor ownership is
+  enforced in the service layer (`BankService`), so the web transfer
+  form, this API and any wrapper over the service share one check; ops
+  is exempt (as on account reads), and the standing-order batch
+  (`system`) and SCA-authorised PIS (`tpp`) act under their own mandates.
+- Transfers are atomic: ownership, idempotency, balance check, journal
+  postings, fee, transfer row and audit commit or roll back together
+  (`BEGIN IMMEDIATE`), so concurrent transfers serialise and cannot
+  overspend. Malformed input is a 400 in the error shape below;
+  unexpected failures are a logged 500 with correlation ID, never an
+  unhandled crash.
 
 ## 2. Error model
 
@@ -65,7 +75,7 @@ Catalogue (initial): `VALIDATION_FAILED`, `UNAUTHENTICATED`, `FORBIDDEN`,
 | `POST /api/v1/customers` | Register customer | Ops role; starts KYC `pending` |
 | `GET /api/v1/customers/{id}` | Customer detail incl. KYC state | Self or ops/auditor |
 | `POST /api/v1/customers/{id}/kyc-decisions` | Record KYC decision | Ops; writes `kyc_check` + audit |
-| `POST /api/v1/accounts` | Open account | Verified customers only (LIL-FR-03) |
+| `POST /api/v1/accounts` | Open account | Verified customers only (LIL-FR-03). A customer opens only for themselves with the default no-overdraft limit; opening for someone else or granting an arranged overdraft is ops-only, capped at `overdraft_limit_minor` 500000 (€5,000, BR-03) |
 | `GET /api/v1/accounts` | List own accounts with derived + available balance | Explains difference when holds exist |
 | `GET /api/v1/accounts/{id}` | Account detail, IBAN, BIC `LILMDEFFXXX` | |
 | `POST /api/v1/transfers/internal` | Create internal transfer | Idempotency-Key required; 201 with posting refs |
@@ -78,7 +88,9 @@ Catalogue (initial): `VALIDATION_FAILED`, `UNAUTHENTICATED`, `FORBIDDEN`,
 | --- | --- | --- |
 | `POST /api/v1/transfers/external` | Initiate SEPA-style transfer | Lifecycle per LIL-FR-19; SLEV semantics |
 | `GET /api/v1/transfers?state=queued` | Ops queue view | Ops/auditor |
-| `POST /api/v1/transfers/{id}/simulate-settlement` | Demo/batch simulation hook | Clearly labelled simulation; ops role; disabled outside demo/dev |
+| `POST /api/v1/transfers/{id}/simulate-settlement` | Demo/batch simulation hook | Clearly labelled simulation; ops role (enforced in the service layer); disabled outside demo/dev |
+| `POST /api/v1/transfers/{id}/reverse` | Reverse a settled internal transfer | Ops role (service layer); correction is a new journal entry (BR-07) |
+| `POST /api/v1/demo/reset` (+ UI `POST /demo/reset`) | Wipe and reseed synthetic demo data | Ops role in the standalone app; anonymous/customer refused |
 | `GET /api/v1/accounts/{id}/statement?from=&to=` | Statement JSON (opening, lines, closing) | Balance equation asserted server-side |
 | `GET /api/v1/accounts/{id}/statement.xml` | camt.053-flavoured XML | Validated by MXscope in CI |
 | `GET /api/v1/transfers/{id}/message.xml` | pacs.008-shaped XML for a queued transfer | MXscope seam, LIL-FR-21 |

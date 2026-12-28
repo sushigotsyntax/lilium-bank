@@ -117,7 +117,9 @@ minimised). Insert-only; no update/delete grants for the app user.
 ### Open Banking tables (built 28 Dec 2026, LIL-FR-30)
 `tpp_client` (seeded registry, secret hashes only), `oauth_token`
 (hashed, scoped, expiring), `ob_consent` (PSU-bound, IBAN access list,
-`received/valid/rejected/expired/terminatedByTpp`), `ob_payment`
+`received/valid/rejected/expired/terminatedByTpp`),
+`ob_consent_access` (per-consent, per-UTC-day AIS access counter
+enforcing `frequencyPerDay`), `ob_payment`
 (`RCVD/ACTC/RJCT`, fee, core `transfer_id` once posted, per-TPP
 idempotency key). Oracle sketch: `db/oracle/004_open_banking.sql`;
 detail in docs/open-banking.md / ADR 0006.

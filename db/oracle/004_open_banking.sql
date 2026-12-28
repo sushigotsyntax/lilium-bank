@@ -61,3 +61,13 @@ CREATE TABLE ob_payment (
     updated_at        TIMESTAMP     DEFAULT SYSTIMESTAMP NOT NULL,
     CONSTRAINT ob_payment_idem UNIQUE (client_id, idempotency_key)
 );
+
+-- frequencyPerDay enforcement: one counter row per consent per UTC
+-- calendar day (SQLite demo adapter: ob_consent_access in db.py).
+CREATE TABLE ob_consent_access (
+    consent_id   VARCHAR2(100) NOT NULL REFERENCES ob_consent (consent_id),
+    access_date  DATE          NOT NULL,
+    access_count NUMBER        DEFAULT 0 NOT NULL
+                 CHECK (access_count >= 0),
+    CONSTRAINT ob_consent_access_pk PRIMARY KEY (consent_id, access_date)
+);

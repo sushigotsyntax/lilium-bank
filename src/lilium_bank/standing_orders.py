@@ -112,7 +112,7 @@ class StandingOrders:
         if frequency not in FREQUENCIES:
             raise BankError("VALIDATION_FAILED",
                             "Frequency must be weekly or monthly.", 400)
-        if not isinstance(amount_minor, int) or amount_minor <= 0:
+        if isinstance(amount_minor, bool) or not isinstance(amount_minor, int) or amount_minor <= 0:
             raise BankError("VALIDATION_FAILED",
                             "Amount must be positive minor units.", 400)
         if end is not None and end < start:
@@ -144,25 +144,38 @@ class StandingOrders:
         end = parse_date(end_date, "end_date") if end_date else None
         self._validate_so(debtor_id, creditor_id, creditor_iban,
                           creditor_name, amount_minor, frequency, start, end)
+        # Service-layer ownership, as for transfers: a customer actor
+        # creates orders only for themselves, debiting their own account.
+        self._check_debtor_owner(actor, debtor_id)
+        if actor[0] == "customer" and str(actor[1]) != str(customer_id):
+            raise BankError("FORBIDDEN",
+                            "Customers can only create standing orders "
+                            "for themselves.", 403)
         from .service import now
-        cur = self.repo.execute(
-            "INSERT INTO standing_order(customer_id,debtor_account_id,"
-            "creditor_account_id,creditor_iban,creditor_name,amount_minor,"
-            "currency,remittance_information,frequency,anchor_day,"
-            "start_date,end_date,next_scheduled_date,next_attempt_date,"
-            "attempts_for_period,status,created_at,updated_at) "
-            "VALUES(?,?,?,?,?,?,'EUR',?,?,?,?,?,?,?,0,'active',?,?)",
-            (customer_id, debtor_id, creditor_id,
-             "".join(creditor_iban.split()).upper() if creditor_iban else None,
-             creditor_name, amount_minor, remittance, frequency, start.day,
-             start.isoformat(), end.isoformat() if end else None,
-             start.isoformat(), start.isoformat(), now(), now()))
-        so_id = cur.lastrowid
-        self.audit(actor, "standing_order.created", "standing_order", so_id,
-                   None, "active", corr,
-                   {"amount_minor": amount_minor, "frequency": frequency,
-                    "start_date": start.isoformat()})
-        return self.standing_order(so_id)
+        with self.repo.transaction():
+            cur = self.repo.execute(
+                "INSERT INTO standing_order(customer_id,debtor_account_id,"
+                "creditor_account_id,creditor_iban,creditor_name,amount_minor,"
+                "currency,remittance_information,frequency,anchor_day,"
+                "start_date,end_date,next_scheduled_date,next_attempt_date,"
+                "attempts_for_period,status,created_at,updated_at) "
+                "VALUES(?,?,?,?,?,?,'EUR',?,?,?,?,?,?,?,0,'active',?,?)",
+                (customer_id, debtor_id, creditor_id,
+                 "".join(str(creditor_iban).split()).upper() if creditor_iban else None,
+                 creditor_name, amount_minor, remittance, frequency, start.day,
+                 start.isoformat(), end.isoformat() if end else None,
+                 start.isoformat(), start.isoformat(), now(), now()))
+            so_id = cur.lastrowid
+            self.audit(actor, "standing_order.created", "standing_order",
+                       so_id, None, "active", corr,
+                       {"amount_minor": amount_minor, "frequency": frequency,
+                        "start_date": start.isoformat()})
+            return self.standing_order(so_id)
+
+    def _check_so_owner(self, so, actor):
+        if actor and actor[0] == "customer" \
+                and str(actor[1]) != str(so["customer_id"]):
+            raise BankError("NOT_FOUND", "Standing order not found.", 404)
 
     def amend_standing_order(self, so_id, actor, corr, amount_minor=None,
                              creditor_id=None, creditor_iban=None,
@@ -170,6 +183,7 @@ class StandingOrders:
                              frequency=None, end_date=None,
                              clear_end_date=False):
         so = self._so_row(so_id)
+        self._check_so_owner(so, actor)
         if so["status"] != "active":
             raise BankError("STANDING_ORDER_STATE_CONFLICT",
                             "Only active standing orders can be amended.",
@@ -197,34 +211,37 @@ class StandingOrders:
         self._validate_so(so["debtor_account_id"], new_creditor_id, new_iban,
                           new_name, new_amount, new_freq, start, new_end)
         from .service import now
-        self.repo.execute(
-            "UPDATE standing_order SET creditor_account_id=?,"
-            "creditor_iban=?,creditor_name=?,amount_minor=?,"
-            "remittance_information=?,frequency=?,end_date=?,updated_at=? "
-            "WHERE standing_order_id=?",
-            (new_creditor_id,
-             "".join(new_iban.split()).upper() if new_iban else None,
-             new_name, new_amount,
-             so["remittance_information"] if remittance is None else remittance,
-             new_freq, new_end.isoformat() if new_end else None, now(),
-             so_id))
-        self.audit(actor, "standing_order.amended", "standing_order", so_id,
-                   "active", "active", corr,
-                   {"amount_minor": new_amount, "frequency": new_freq})
-        return self.standing_order(so_id)
+        with self.repo.transaction():
+            self.repo.execute(
+                "UPDATE standing_order SET creditor_account_id=?,"
+                "creditor_iban=?,creditor_name=?,amount_minor=?,"
+                "remittance_information=?,frequency=?,end_date=?,updated_at=? "
+                "WHERE standing_order_id=?",
+                (new_creditor_id,
+                 "".join(str(new_iban).split()).upper() if new_iban else None,
+                 new_name, new_amount,
+                 so["remittance_information"] if remittance is None else remittance,
+                 new_freq, new_end.isoformat() if new_end else None, now(),
+                 so_id))
+            self.audit(actor, "standing_order.amended", "standing_order", so_id,
+                       "active", "active", corr,
+                       {"amount_minor": new_amount, "frequency": new_freq})
+            return self.standing_order(so_id)
 
     def cancel_standing_order(self, so_id, actor, corr):
         so = self._so_row(so_id)
+        self._check_so_owner(so, actor)
         if so["status"] == "cancelled":
             return self.standing_order(so_id)  # cancelling twice is a no-op
         from .service import now
-        self.repo.execute(
-            "UPDATE standing_order SET status='cancelled',cancelled_at=?,"
-            "updated_at=? WHERE standing_order_id=?",
-            (now(), now(), so_id))
-        self.audit(actor, "standing_order.cancelled", "standing_order",
-                   so_id, so["status"], "cancelled", corr)
-        return self.standing_order(so_id)
+        with self.repo.transaction():
+            self.repo.execute(
+                "UPDATE standing_order SET status='cancelled',cancelled_at=?,"
+                "updated_at=? WHERE standing_order_id=?",
+                (now(), now(), so_id))
+            self.audit(actor, "standing_order.cancelled", "standing_order",
+                       so_id, so["status"], "cancelled", corr)
+            return self.standing_order(so_id)
 
     # ---- execution engine ---------------------------------------------
     def _record_execution(self, so_id, scheduled, attempt_date, attempt_no,

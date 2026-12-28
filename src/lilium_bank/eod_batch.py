@@ -344,94 +344,98 @@ class EodBatch:
         """
         from .service import now  # local: service imports this module
         biz = parse_date(business_date_value, "business_date")
-        existing = self.repo.one(
-            "SELECT * FROM batch_run WHERE business_date=?",
-            (biz.isoformat(),))
-        if existing:
-            if existing["status"] != "completed":
-                raise BankError(
-                    "BATCH_STATE_CONFLICT",
-                    f"EOD batch for {biz} is {existing['status']}; "
-                    "investigate before re-running.", 409)
-            return self._batch_run_dict(existing, replayed=True)
+        # Whole batch (replay check, run row, postings, items,
+        # audit) in one transaction: a failure posts nothing and
+        # leaves no half-completed run to investigate.
+        with self.repo.transaction():
+            existing = self.repo.one(
+                "SELECT * FROM batch_run WHERE business_date=?",
+                (biz.isoformat(),))
+            if existing:
+                if existing["status"] != "completed":
+                    raise BankError(
+                        "BATCH_STATE_CONFLICT",
+                        f"EOD batch for {biz} is {existing['status']}; "
+                        "investigate before re-running.", 409)
+                return self._batch_run_dict(existing, replayed=True)
 
-        accounts = self._batch_accounts()
-        int_exp = self.internal_account("INT-INTEREST-EXPENSE")
-        fee_inc = self.internal_account("INT-FEE-INCOME")
-        if int_exp is None or fee_inc is None:
-            raise BankError("INTERNAL_ERROR",
-                            "Internal batch accounts are not seeded.", 500)
-        extract = build_extract(biz, accounts, int_exp["account_id"],
-                                fee_inc["account_id"])
-        postings_text, report_text = compute_eod(extract)
-        engine = ENGINE_PYTHON
-        items, exceptions, totals = parse_postings(postings_text, biz)
-        # Validate every record against live accounts before posting
-        # anything: the file is imported whole or not at all.
-        known = {a["account_id"]: a for a in accounts}
-        contras = {"interest": int_exp["account_id"],
-                   "fee": fee_inc["account_id"]}
-        for item in items:
-            if item["account_id"] not in known or \
-                    item["contra_account_id"] != contras[item["kind"]]:
-                raise BankError("BATCH_OUTPUT_INVALID",
-                                "Posting record references an unknown "
-                                "account or wrong contra account.", 500)
+            accounts = self._batch_accounts()
+            int_exp = self.internal_account("INT-INTEREST-EXPENSE")
+            fee_inc = self.internal_account("INT-FEE-INCOME")
+            if int_exp is None or fee_inc is None:
+                raise BankError("INTERNAL_ERROR",
+                                "Internal batch accounts are not seeded.", 500)
+            extract = build_extract(biz, accounts, int_exp["account_id"],
+                                    fee_inc["account_id"])
+            postings_text, report_text = compute_eod(extract)
+            engine = ENGINE_PYTHON
+            items, exceptions, totals = parse_postings(postings_text, biz)
+            # Validate every record against live accounts before posting
+            # anything: the file is imported whole or not at all.
+            known = {a["account_id"]: a for a in accounts}
+            contras = {"interest": int_exp["account_id"],
+                       "fee": fee_inc["account_id"]}
+            for item in items:
+                if item["account_id"] not in known or \
+                        item["contra_account_id"] != contras[item["kind"]]:
+                    raise BankError("BATCH_OUTPUT_INVALID",
+                                    "Posting record references an unknown "
+                                    "account or wrong contra account.", 500)
 
-        cur = self.repo.execute(
-            "INSERT INTO batch_run(business_date,engine,status,month_end,"
-            "accounts_processed,interest_total_minor,fee_total_minor,"
-            "fee_skipped_count,input_extract,output_postings,report_text,"
-            "correlation_id,created_at) VALUES(?,?, 'running',?,?,?,?,?,"
-            "?,?,?,?,?)",
-            (biz.isoformat(), engine, int(is_month_end(biz)),
-             len(accounts), totals["interest_total_minor"],
-             totals["fee_total_minor"], totals["fee_skipped_count"],
-             extract, postings_text, report_text, corr, now()))
-        run_id = cur.lastrowid
-        engine_note = "Python-native EOD batch"
-        for item in items:
-            amount = item["amount_minor"]
-            if item["kind"] == "interest":
-                legs = [(item["account_id"], amount),
-                        (item["contra_account_id"], -amount)]
-                narrative = (f"EOD interest {biz} - savings 2.50% "
-                             f"ACT/365 ({engine_note})")
-            else:
-                legs = [(item["account_id"], -amount),
-                        (item["contra_account_id"], amount)]
-                narrative = (f"EOD monthly account fee {biz} "
-                             f"({engine_note})")
-            entry_id = self.post_entry(
-                f"eod_{item['kind']}", legs, corr, narrative,
-                value_date=biz.isoformat())
+            cur = self.repo.execute(
+                "INSERT INTO batch_run(business_date,engine,status,month_end,"
+                "accounts_processed,interest_total_minor,fee_total_minor,"
+                "fee_skipped_count,input_extract,output_postings,report_text,"
+                "correlation_id,created_at) VALUES(?,?, 'running',?,?,?,?,?,"
+                "?,?,?,?,?)",
+                (biz.isoformat(), engine, int(is_month_end(biz)),
+                 len(accounts), totals["interest_total_minor"],
+                 totals["fee_total_minor"], totals["fee_skipped_count"],
+                 extract, postings_text, report_text, corr, now()))
+            run_id = cur.lastrowid
+            engine_note = "Python-native EOD batch"
+            for item in items:
+                amount = item["amount_minor"]
+                if item["kind"] == "interest":
+                    legs = [(item["account_id"], amount),
+                            (item["contra_account_id"], -amount)]
+                    narrative = (f"EOD interest {biz} - savings 2.50% "
+                                 f"ACT/365 ({engine_note})")
+                else:
+                    legs = [(item["account_id"], -amount),
+                            (item["contra_account_id"], amount)]
+                    narrative = (f"EOD monthly account fee {biz} "
+                                 f"({engine_note})")
+                entry_id = self.post_entry(
+                    f"eod_{item['kind']}", legs, corr, narrative,
+                    value_date=biz.isoformat())
+                self.repo.execute(
+                    "INSERT INTO batch_run_item(batch_run_id,account_id,"
+                    "account_number,kind,amount_minor,contra_account_id,"
+                    "journal_entry_id,reason_code,detail) "
+                    "VALUES(?,?,?,?,?,?,?,NULL,?)",
+                    (run_id, item["account_id"], item["account_number"],
+                     item["kind"], amount, item["contra_account_id"],
+                     entry_id, narrative))
+            for exc in exceptions:
+                detail = ("Monthly fee skipped: account frozen."
+                          if exc["reason_code"] == "FROZEN" else
+                          "Monthly fee skipped: insufficient funds (AM04); "
+                          "no partial fee charged.")
+                self.repo.execute(
+                    "INSERT INTO batch_run_item(batch_run_id,account_id,"
+                    "account_number,kind,amount_minor,contra_account_id,"
+                    "journal_entry_id,reason_code,detail) "
+                    "VALUES(?,?,?,'fee_skipped',?,NULL,NULL,?,?)",
+                    (run_id, exc["account_id"], exc["account_number"],
+                     exc["amount_minor"], exc["reason_code"], detail))
             self.repo.execute(
-                "INSERT INTO batch_run_item(batch_run_id,account_id,"
-                "account_number,kind,amount_minor,contra_account_id,"
-                "journal_entry_id,reason_code,detail) "
-                "VALUES(?,?,?,?,?,?,?,NULL,?)",
-                (run_id, item["account_id"], item["account_number"],
-                 item["kind"], amount, item["contra_account_id"],
-                 entry_id, narrative))
-        for exc in exceptions:
-            detail = ("Monthly fee skipped: account frozen."
-                      if exc["reason_code"] == "FROZEN" else
-                      "Monthly fee skipped: insufficient funds (AM04); "
-                      "no partial fee charged.")
-            self.repo.execute(
-                "INSERT INTO batch_run_item(batch_run_id,account_id,"
-                "account_number,kind,amount_minor,contra_account_id,"
-                "journal_entry_id,reason_code,detail) "
-                "VALUES(?,?,?,'fee_skipped',?,NULL,NULL,?,?)",
-                (run_id, exc["account_id"], exc["account_number"],
-                 exc["amount_minor"], exc["reason_code"], detail))
-        self.repo.execute(
-            "UPDATE batch_run SET status='completed' WHERE batch_run_id=?",
-            (run_id,))
-        self.audit(actor, "batch.eod.completed", "batch_run", run_id,
-                   None, "completed", corr,
-                   {"business_date": biz.isoformat(), "engine": engine,
-                    **totals})
-        row = self.repo.one(
-            "SELECT * FROM batch_run WHERE batch_run_id=?", (run_id,))
-        return self._batch_run_dict(row, replayed=False)
+                "UPDATE batch_run SET status='completed' WHERE batch_run_id=?",
+                (run_id,))
+            self.audit(actor, "batch.eod.completed", "batch_run", run_id,
+                       None, "completed", corr,
+                       {"business_date": biz.isoformat(), "engine": engine,
+                        **totals})
+            row = self.repo.one(
+                "SELECT * FROM batch_run WHERE batch_run_id=?", (run_id,))
+            return self._batch_run_dict(row, replayed=False)

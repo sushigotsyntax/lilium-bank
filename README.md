@@ -29,7 +29,7 @@ and it is designed to sit alongside three sibling tools:
 agreed before implementation began, in the same way a systems analyst
 would work on a real core-banking change. Slices 1–3 (ledger, transfers,
 statements, standing orders) and the Open Banking module (LIL-FR-30) are
-built and tested — v0.5.0, 54 tests. See "Slices 1–3", "Open Banking
+built and tested — v0.5.0, 97 tests. See "Slices 1–3", "Open Banking
 module" and "EOD batch + ops reconciliation" below.
 
 ## Documentation map
@@ -89,9 +89,20 @@ internal transfers, SEPA-style external transfers (queued → settled/returned,
 visible €0.50 fee posting), idempotency, audit log, correlation IDs,
 REST `/api/v1`, Jinja UI. SQLite demo adapter; Oracle DDL/PL/SQL in
 `db/oracle/` is the target (ADR 0003). Demo reset button in UI +
-`POST /api/v1/demo/reset`; hosted demo also resets nightly.
-Defaults approved 28 Dec 2026: no overdraft by default (arranged limit
-field exists), EUR only, statements before standing orders.
+`POST /api/v1/demo/reset` — ops login required in this standalone app,
+since reset wipes and reseeds all demo data; hosted demo also resets
+nightly. Defaults approved 28 Dec 2026: no overdraft by default; an
+arranged overdraft (ops-granted only, capped at €5,000) is the explicit
+exception. Customers open accounts only for themselves, debit only
+their own accounts (enforced in the service layer, so web form, API and
+wrappers share the check), and settle/return/reverse are ops actions.
+Transfers post atomically — ownership, idempotency, balance check,
+journal, fee, transfer row and audit in one `BEGIN IMMEDIATE`
+transaction — so concurrent transfers cannot overspend. Money is
+integer minor units or an exact decimal string, never a float, on
+every surface including the web forms (dot-decimal only: "1,50" is
+rejected with a validation message, never a 500). EUR only, statements before
+standing orders.
 
 Slice 2 (28 Dec 2026) adds statements (LIL-FR-25/26): per account/period
 OPBD, entries with running balance and counterparty where known, credits/
@@ -130,7 +141,9 @@ Berlin Group NextGenPSD2-*inspired* AIS/PIS channel over Lilium's real
 (synthetic) ledger — not a mock seed and not a conformance claim. TPP
 registry with seeded demo TPPs, OAuth2 client-credentials scopes
 (`ais`/`pis`/`cbpii`), consent lifecycle
-`received → valid / rejected / expired / terminatedByTpp` with an SCA
+`received → valid / rejected / expired / terminatedByTpp` (with
+`frequencyPerDay` enforced: that many AIS accesses per consent per UTC
+calendar day, then `429 ACCESS_EXCEEDED`) with an SCA
 approve/deny simulation hook, AIS accounts/balances/transactions derived
 from ledger postings, and PIS payment initiation that posts through the
 ledger on SCA approval (external creditor: visible €0.50 fee, queued like
@@ -175,6 +188,6 @@ items, exceptions. API: `POST /api/v1/ops/eod-batch`,
 `GET /api/v1/reports/reconciliation`,
 `GET /api/v1/reports/trial-balance` (ops role). Detail:
 [docs/eod-batch.md](docs/eod-batch.md),
-[ADR 0007](docs/adr/0007-eod-batch-and-ops.md). 54 tests total
-(16 EOD/ops; the MXscope validation test runs where the sibling
+[ADR 0007](docs/adr/0007-eod-batch-and-ops.md). 97 tests total
+(16 EOD/ops, 43 code-review regressions in `tests/test_review_fixes.py`; the MXscope validation test runs where the sibling
 repo is present and skips cleanly elsewhere).

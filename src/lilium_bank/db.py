@@ -3,6 +3,7 @@
 logical model as Oracle target (ADR 0003); service layer depends only on
 this interface, so OracleRepository can replace it without rule changes."""
 import sqlite3, threading
+from contextlib import contextmanager
 SCHEMA="""
 CREATE TABLE IF NOT EXISTS customer(customer_id INTEGER PRIMARY KEY,customer_number TEXT UNIQUE,legal_name TEXT,email TEXT,status TEXT,kyc_status TEXT,created_at TEXT);
 CREATE TABLE IF NOT EXISTS kyc_check(kyc_check_id INTEGER PRIMARY KEY,customer_id INTEGER,check_type TEXT,result TEXT,evidence_reference TEXT,decided_by TEXT,decided_at TEXT);
@@ -23,21 +24,51 @@ CREATE UNIQUE INDEX IF NOT EXISTS ob_payment_idem ON ob_payment(client_id,idempo
 CREATE TABLE IF NOT EXISTS batch_run(batch_run_id INTEGER PRIMARY KEY,business_date TEXT UNIQUE,engine TEXT,status TEXT,month_end INTEGER,accounts_processed INTEGER,interest_total_minor INTEGER,fee_total_minor INTEGER,fee_skipped_count INTEGER,input_extract TEXT,output_postings TEXT,report_text TEXT,correlation_id TEXT,created_at TEXT);
 CREATE TABLE IF NOT EXISTS batch_run_item(item_id INTEGER PRIMARY KEY,batch_run_id INTEGER,account_id INTEGER,account_number TEXT,kind TEXT,amount_minor INTEGER,contra_account_id INTEGER,journal_entry_id INTEGER,reason_code TEXT,detail TEXT,UNIQUE(batch_run_id,account_id,kind));
 CREATE TABLE IF NOT EXISTS audit_log(audit_id INTEGER PRIMARY KEY,occurred_at TEXT,actor_type TEXT,actor_id TEXT,action TEXT,entity_type TEXT,entity_id TEXT,before_state TEXT,after_state TEXT,correlation_id TEXT,detail TEXT);
+CREATE TABLE IF NOT EXISTS ob_consent_access(consent_id TEXT,access_date TEXT,access_count INTEGER DEFAULT 0,PRIMARY KEY(consent_id,access_date));
 """
 class SqliteRepository:
     adapter_name="sqlite-demo"
     def __init__(self,path=":memory:"):
-        self.conn=sqlite3.connect(path,check_same_thread=False);self.conn.row_factory=sqlite3.Row
-        self.lock=threading.RLock();self.conn.executescript(SCHEMA);self.conn.commit()
+        # isolation_level=None: autocommit outside an explicit
+        # transaction() block, so a lone write is atomic by itself and
+        # execute() never silently commits someone else's transaction.
+        self.conn=sqlite3.connect(path,check_same_thread=False,isolation_level=None);self.conn.row_factory=sqlite3.Row
+        self.lock=threading.RLock();self._txn_depth=0
+        self.conn.execute("PRAGMA busy_timeout=5000")
+        self.conn.executescript(SCHEMA)
+    @contextmanager
+    def transaction(self):
+        """One atomic unit of work. The outermost block takes
+        BEGIN IMMEDIATE (write lock up front, so a balance check and
+        its posting cannot interleave with another writer) and holds
+        the repo lock for the whole block; nested blocks join via
+        SAVEPOINT so an inner failure rolls back only the inner work
+        if the caller catches it. Any exception rolls back."""
+        with self.lock:
+            depth=self._txn_depth
+            if depth==0: self.conn.execute("BEGIN IMMEDIATE")
+            else: self.conn.execute(f"SAVEPOINT lilium_sp_{depth}")
+            self._txn_depth=depth+1
+            try:
+                yield self
+            except BaseException:
+                self._txn_depth=depth
+                if depth==0: self.conn.execute("ROLLBACK")
+                else:
+                    self.conn.execute(f"ROLLBACK TO lilium_sp_{depth}")
+                    self.conn.execute(f"RELEASE lilium_sp_{depth}")
+                raise
+            self._txn_depth=depth
+            if depth==0: self.conn.execute("COMMIT")
+            else: self.conn.execute(f"RELEASE lilium_sp_{depth}")
     def execute(self,sql,args=()):
         with self.lock:
-            cur=self.conn.execute(sql,args);self.conn.commit();return cur
+            return self.conn.execute(sql,args)
     def one(self,sql,args=()):
         with self.lock: return self.conn.execute(sql,args).fetchone()
     def all(self,sql,args=()):
         with self.lock: return self.conn.execute(sql,args).fetchall()
     def reset(self):
-        with self.lock:
-            for t in ["batch_run_item","batch_run","ob_payment","ob_consent","oauth_token","tpp_client","standing_order_execution","standing_order","posting","journal_entry","transfer","idempotency_key","audit_log","account_holder","account","kyc_check","customer"]:
+        with self.transaction():
+            for t in ["batch_run_item","batch_run","ob_payment","ob_consent_access","ob_consent","oauth_token","tpp_client","standing_order_execution","standing_order","posting","journal_entry","transfer","idempotency_key","audit_log","account_holder","account","kyc_check","customer"]:
                 self.conn.execute(f"DELETE FROM {t}")
-            self.conn.commit()

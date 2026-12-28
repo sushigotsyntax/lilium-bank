@@ -259,7 +259,11 @@ no scheme conformance.
   that would take available balance below zero is rejected with reason
   `AM04`-style insufficient funds, unless the account has an explicit,
   configured overdraft limit. Overdraft is a product decision (§8), not a
-  silent default.
+  silent default. Granting an arranged limit is an ops decision at
+  account opening, capped at €5,000 (`overdraft_limit_minor` ≤ 500000;
+  cap set 28 Dec 2026 when the previously uncapped field was reviewed);
+  a customer opening their own account always gets the no-overdraft
+  default, and opening an account for someone else is ops-only.
 - **BR-04 Limits.** Per-transfer and per-day outbound limits are
   configuration per account type. Exceeding a limit rejects with a named
   reason; it never partially executes.
