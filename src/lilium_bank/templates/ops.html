@@ -1,6 +1,6 @@
 {% extends "base.html" %}{% block nav_ops %}on{% endblock %}{% block body %}
 <div class="screen-head"><h1>Ops &amp; Reconciliation</h1><span class="code">SCR-OPS-01</span>
-<span class="right">LIL-FR-13/27 · COBOL EOD batch LIL-FR-31</span></div>
+<span class="right">LIL-FR-13/27 · EOD batch LIL-FR-31</span></div>
 {% if result %}<p class="ok">{{ result }}</p>{% endif %}
 {% if error %}<p class="err">{{ error }}</p>{% endif %}
 
@@ -72,15 +72,13 @@
 {% else %}<tr><td colspan="3" class="mono">No exceptions. Ledger, suspense
 and settlement all agree.</td></tr>{% endfor %}</tbody></table></div></div>
 
-<div class="panel"><h3>End-of-day batch — COBOL LILEOD01 (LIL-FR-31)</h3>
+<div class="panel"><h3>End-of-day batch (LIL-FR-31)</h3>
 <p class="mono">Savings interest 2.50% p.a. ACT/365, one day per run,
 half-up to minor units. Monthly fee €2.50 on current accounts, month-end
 business dates only; insufficient funds or frozen = fee skipped in full,
 never partial. One run per business date — re-running a date replays the
-stored run and posts nothing. Where GnuCOBOL (cobc) is available the real
-COBOL program is compiled and executed; otherwise a Python simulation of
-the same fixed-width file contract runs and is labelled as such — COBOL
-execution is never faked.</p>
+stored run and posts nothing. Python-native batch engine over a
+fixed-width extract/postings file contract.</p>
 <form method="post" action="/ops">
 <input type="hidden" name="action" value="run-eod">
 <div class="form-grid">
@@ -109,9 +107,9 @@ execution is never faked.</p>
 </tr>{% endfor %}</tbody></table></div>{% endif %}
 <details><summary class="mono">BATCH REPORT (trial-balance report from the batch program)</summary>
 <pre class="mono" style="white-space:pre-wrap;overflow-x:auto">{{ batch.report_text }}</pre></details>
-<details><summary class="mono">INPUT EXTRACT (fixed-width, Python → COBOL)</summary>
+<details><summary class="mono">INPUT EXTRACT (fixed-width)</summary>
 <pre class="mono" style="white-space:pre-wrap;overflow-x:auto">{{ batch.input_extract }}</pre></details>
-<details><summary class="mono">OUTPUT POSTINGS FILE (fixed-width, COBOL → Python)</summary>
+<details><summary class="mono">OUTPUT POSTINGS FILE (fixed-width)</summary>
 <pre class="mono" style="white-space:pre-wrap;overflow-x:auto">{{ batch.output_postings }}</pre></details>
 {% else %}<p class="mono">No EOD batch has run yet.</p>{% endif %}
 </div>

@@ -12,11 +12,15 @@ legacy-flavoured, because that is what core banking actually runs on.
 ## Decision
 
 Python, Bottle, Jinja2, HTML/CSS/JavaScript, Apache + mod_wsgi,
-Oracle Database + PL/SQL, Redis, REST APIs, Docker, COBOL (later batch
-module), structured JSON logging. The stack is not casually replaceable;
-changing a layer requires a superseding ADR with trade-offs stated.
-Sequencing, however, is flexible: vertical slices first, heavyweight
-pieces (Apache/mod_wsgi shape, COBOL) when their slice arrives.
+Oracle Database + PL/SQL, Redis, REST APIs, Docker, structured JSON
+logging. The stack is not casually replaceable; changing a layer
+requires a superseding ADR with trade-offs stated. Sequencing,
+however, is flexible: vertical slices first, heavyweight pieces
+(Apache/mod_wsgi shape) when their slice arrives.
+
+Amendment, 28 Dec 2026: COBOL was removed from the decided stack by
+Manvi's decision. The EOD batch is Python-native (ADR 0007); no
+legacy-language module is planned.
 
 ## Consequences
 

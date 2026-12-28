@@ -36,7 +36,7 @@ Success looks like:
 | **Operations user** | Back-office staff member | Opens/closes accounts, reviews held or rejected transfers, runs end-of-day batch, investigates audit trails |
 | **Auditor** | Read-only reviewer (internal audit / external reviewer stand-in) | Reads ledger, audit log and reports; cannot mutate anything |
 | **Third-party provider (TPP)** | A BankApiScope-style AIS/PIS client | Later module: accesses accounts and initiates payments under customer consent and SCA, PSD2-style |
-| **System / batch** | Scheduled jobs, including the later COBOL batch module | Standing-order execution, statement generation, housekeeping, reconciliation checks |
+| **System / batch** | Scheduled jobs, including the EOD batch module | Standing-order execution, statement generation, housekeeping, reconciliation checks |
 
 Authentication in early slices is deliberately thin (seeded demo users,
 session cookie, role check). Real identity proofing, SCA devices and
@@ -191,16 +191,16 @@ no scheme conformance.
   ledger data, tested by BankApiScope's client over HTTP. Berlin
   Group-inspired, not conformant; UK variant remains BankApiScope's shape.
   Detail: docs/open-banking.md, ADR 0006.
-- **LIL-FR-31 (built 28 Dec 2026, v0.5.0)** *COBOL batch module*: an
-  end-of-day batch program written in COBOL, reading and writing files
-  exchanged with the Python core, in the spirit of legacy core banking.
-  The file contract is part of the requirement, not an afterthought.
-  (Built as `cobol/lileod01.cbl`: savings interest 2.50% p.a. ACT/365
-  daily, €2.50 month-end current-account fee with AM04/FROZEN skips,
-  trial-balance report; fixed-width extract/postings contract in
-  cobol/README.md; idempotent per business date; labelled Python
-  simulation only where no GnuCOBOL compiler exists — ADR 0007,
-  docs/eod-batch.md.)
+- **LIL-FR-31 (built 28 Dec 2026, v0.5.0; superseded same day)**
+  *EOD batch module*: originally scoped as a COBOL batch program;
+  superseded 28 Dec 2026 by Manvi's decision to remove COBOL — the
+  end-of-day batch is Python-native, reading and writing fixed-width
+  files exchanged with the core. The file contract is part of the
+  requirement, not an afterthought. (Savings interest 2.50% p.a.
+  ACT/365 daily, €2.50 month-end current-account fee with
+  AM04/FROZEN skips, trial-balance report; fixed-width
+  extract/postings contract; idempotent per business date —
+  ADR 0007, docs/eod-batch.md.)
 
 ## 4. Non-functional requirements
 
@@ -311,11 +311,11 @@ build:
 - **A6. "SEPA-style is close enough to claim SEPA."** It is not, and Lilium
   will not claim scheme conformance anywhere. MXscope validates against
   documented rulebooks; Lilium generates documents for MXscope to judge.
-- **A7. "COBOL is a gimmick."** It would be, as decoration. As a batch
-  module with a real file contract, error handling and reconciliation, it
-  demonstrates legacy-integration understanding that the target roles
-  actually ask about. It is sequenced last precisely so it integrates with
-  a working core instead of substituting for one.
+- **A7. "Batch is a gimmick."** It would be, as decoration. As a
+  Python-native batch module with a real file contract, error handling
+  and reconciliation, it demonstrates batch-integration understanding
+  that the target roles actually ask about. (COBOL was removed from
+  the stack on 28 Dec 2026; the batch discipline stayed.)
 
 ## 7. Out of scope (explicit)
 

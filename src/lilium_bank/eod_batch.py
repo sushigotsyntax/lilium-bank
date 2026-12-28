@@ -1,25 +1,13 @@
-"""End-of-day batch (LIL-FR-31): COBOL program + file contract.
+"""End-of-day batch (LIL-FR-31): Python-native batch + file contract.
 
-The batch is deliberately legacy-shaped. The Python core writes a
-fixed-width extract (accounts, derived balances, rate, fee, business
-date), the COBOL program ``cobol/lileod01.cbl`` computes the day's
-postings and a trial-balance report, and the Python core imports the
-postings file as balanced journal entries. The COBOL program never
-touches the database; the file contract (cobol/README.md,
-docs/eod-batch.md) is the integration seam.
+The Python core writes a fixed-width extract (accounts, derived
+balances, rate, fee, business date), the Python batch engine computes
+the day's postings and a trial-balance report over that extract, and
+the core imports the postings file as balanced journal entries. The
+file contract (docs/eod-batch.md) is the integration seam, so the
+batch step stays independently testable and replayable.
 
-Honest engine labelling, everywhere it surfaces: when a GnuCOBOL
-compiler (``cobc``) and the COBOL source are available the batch
-compiles and runs the real program and says so
-(``engine="cobol-gnucobol"``, ``cobol_executed=True``). When they are
-not - or ``LILIUM_EOD_ENGINE=simulate`` forces it - a Python
-simulation of the same file contract produces byte-identical
-postings and a same-shaped report whose ENGINE line states plainly
-that COBOL was NOT executed (``engine="python-simulation"``,
-``cobol_executed=False``). ``LILIUM_EOD_ENGINE=cobol`` refuses to
-simulate and errors instead. COBOL execution is never faked.
-
-Business rules (identical in COBOL and simulation):
+Business rules:
 - Interest: savings accounts (open or frozen) with a positive
   derived balance earn one day at SAVINGS_RATE_BPS (2.50% p.a.),
   ACT/365: ``balance * bps / 10000 / 365``, Decimal half-up to
@@ -41,10 +29,6 @@ Business rules (identical in COBOL and simulation):
   ``replayed=True`` and posts nothing.
 """
 import calendar
-import os
-import shutil
-import subprocess
-import tempfile
 from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
 
@@ -54,14 +38,8 @@ from .standing_orders import parse_date
 SAVINGS_RATE_BPS = 250        # 2.50% per annum, ACT/365 daily accrual
 MONTHLY_FEE_MINOR = 250       # EUR 2.50, current accounts, month-end
 RECORD_LEN = 80
-COBOL_PROGRAM = "lileod01.cbl"
-
-ENGINE_COBOL = "cobol-gnucobol"
-ENGINE_SIMULATION = "python-simulation"
-SIMULATION_LABEL = (
-    "Python simulation of the COBOL file contract - "
-    "COBOL was NOT executed (cobc unavailable or simulation forced)")
-COBOL_LABEL = "GnuCOBOL program LILEOD01 (compiled and executed)"
+ENGINE_PYTHON = "python"
+ENGINE_LABEL = "Python-native EOD batch engine"
 
 
 def interest_minor(balance_minor, rate_bps=SAVINGS_RATE_BPS):
@@ -78,8 +56,7 @@ def is_month_end(day):
 
 
 # ---- fixed-width file contract -------------------------------------------
-# Layouts are byte-for-byte the COBOL record definitions in
-# cobol/lileod01.cbl; cobol/README.md is the readable contract.
+# docs/eod-batch.md is the readable contract.
 
 def _signed(value, digits):
     return ("-" if value < 0 else "+") + str(abs(value)).rjust(digits, "0")
@@ -115,16 +92,14 @@ def build_extract(business_date, accounts, interest_expense_id,
 
 
 def _amt_disp(amount):
-    """Mirror the COBOL edited picture ZZZ,ZZZ,ZZZ,ZZ9 (15 chars)."""
+    """Grouped amount display, 15 chars wide."""
     return f"{amount:15,}"
 
 
-def simulate_eod(extract_text):
-    """Python simulation of LILEOD01 over the same file contract.
+def compute_eod(extract_text):
+    """Compute EOD postings from the fixed-width extract.
 
-    Returns (postings_text, report_text). Postings are byte-identical
-    to the COBOL program's; the report differs only in its ENGINE
-    line, which states that COBOL was not executed.
+    Returns (postings_text, report_text).
     """
     lines = [ln.ljust(RECORD_LEN) for ln in extract_text.splitlines()
              if ln.strip()]
@@ -140,9 +115,8 @@ def simulate_eod(extract_text):
     fee_inc_acct = int(header[34:44])
 
     out, report = [], [
-        "LILIUM BANK - END OF DAY BATCH REPORT (LILEOD01)",
-        "ENGINE: PYTHON-SIMULATION (COBOL NOT EXECUTED - "
-        "cobc unavailable or simulation forced)",
+        "LILIUM BANK - END OF DAY BATCH REPORT",
+        "ENGINE: PYTHON-NATIVE BATCH",
         f"BUSINESS DATE: {biz}  MONTH-END: "
         f"{'Y' if month_end else 'N'}  SAVINGS RATE BPS: "
         f"{rate_bps:05d}  MONTHLY FEE MINOR: {fee_minor:09d}",
@@ -236,7 +210,7 @@ def simulate_eod(extract_text):
 
 
 def parse_postings(postings_text, business_date):
-    """Validate an output postings file (either engine) before import.
+    """Validate an output postings file before import.
 
     Returns (items, exceptions, totals). Every record is checked
     against the contract: date, kind, positive amount, trailer
@@ -300,79 +274,6 @@ def parse_postings(postings_text, business_date):
     return items, exceptions, totals
 
 
-def cobol_source_path():
-    """Locate cobol/lileod01.cbl: env override, repo layout, cwd."""
-    env = os.environ.get("LILIUM_COBOL_SOURCE")
-    candidates = [env] if env else []
-    here = os.path.dirname(os.path.abspath(__file__))
-    candidates += [
-        os.path.join(here, "..", "..", "cobol", COBOL_PROGRAM),
-        os.path.join(os.getcwd(), "cobol", COBOL_PROGRAM),
-        os.path.join("/app", "cobol", COBOL_PROGRAM),
-    ]
-    for cand in candidates:
-        if cand and os.path.isfile(cand):
-            return os.path.abspath(cand)
-    return None
-
-
-def run_cobol(extract_text, cobc=None, source=None):
-    """Compile and run the real COBOL program. Never simulated here:
-    any failure is an error, not a silent fallback."""
-    cobc = cobc or shutil.which("cobc")
-    source = source or cobol_source_path()
-    if not cobc or not source:
-        raise BankError("BATCH_ENGINE_UNAVAILABLE",
-                        "GnuCOBOL (cobc) and/or cobol/lileod01.cbl "
-                        "not available.", 503)
-    with tempfile.TemporaryDirectory(prefix="lilium-eod-") as work:
-        paths = {name: os.path.join(work, name) for name in
-                 ("eod-input.dat", "eod-postings.dat", "eod-report.txt")}
-        with open(paths["eod-input.dat"], "w", encoding="utf-8") as fh:
-            fh.write(extract_text)
-        exe = os.path.join(work, "lileod01")
-        build = subprocess.run([cobc, "-x", "-o", exe, source],
-                               capture_output=True, text=True, timeout=120)
-        if build.returncode != 0:
-            raise BankError("BATCH_ENGINE_FAILED",
-                            "cobc failed to compile LILEOD01: "
-                            + (build.stderr or build.stdout)[:500], 500)
-        env = dict(os.environ,
-                   LILIUM_EOD_INPUT=paths["eod-input.dat"],
-                   LILIUM_EOD_POSTINGS=paths["eod-postings.dat"],
-                   LILIUM_EOD_REPORT=paths["eod-report.txt"])
-        run = subprocess.run([exe], capture_output=True, text=True,
-                             timeout=60, env=env, cwd=work)
-        report = ""
-        if os.path.isfile(paths["eod-report.txt"]):
-            with open(paths["eod-report.txt"], encoding="utf-8") as fh:
-                report = fh.read()
-        if run.returncode != 0:
-            raise BankError("BATCH_ENGINE_FAILED",
-                            f"LILEOD01 exited {run.returncode}; "
-                            "postings not imported. "
-                            + (run.stdout or "")[:300], 500)
-        with open(paths["eod-postings.dat"], encoding="utf-8") as fh:
-            postings = fh.read()
-    return postings, report
-
-
-def run_engine(extract_text):
-    """Pick the engine honestly. Returns (postings, report, engine)."""
-    mode = os.environ.get("LILIUM_EOD_ENGINE", "auto").lower()
-    if mode == "cobol":
-        postings, report = run_cobol(extract_text)
-        return postings, report, ENGINE_COBOL
-    if mode == "simulate":
-        postings, report = simulate_eod(extract_text)
-        return postings, report, ENGINE_SIMULATION
-    if shutil.which("cobc") and cobol_source_path():
-        postings, report = run_cobol(extract_text)
-        return postings, report, ENGINE_COBOL
-    postings, report = simulate_eod(extract_text)
-    return postings, report, ENGINE_SIMULATION
-
-
 class EodBatch:
     """Mixed into BankService; uses repo/balance/post_entry/audit."""
 
@@ -398,9 +299,7 @@ class EodBatch:
             "status": row["status"],
             "replayed": replayed,
             "engine": engine,
-            "engine_label": (COBOL_LABEL if engine == ENGINE_COBOL
-                             else SIMULATION_LABEL),
-            "cobol_executed": engine == ENGINE_COBOL,
+            "engine_label": ENGINE_LABEL,
             "month_end": bool(row["month_end"]),
             "interest_rate_bps": SAVINGS_RATE_BPS,
             "interest_rate_percent": "2.50",
@@ -464,7 +363,8 @@ class EodBatch:
                             "Internal batch accounts are not seeded.", 500)
         extract = build_extract(biz, accounts, int_exp["account_id"],
                                 fee_inc["account_id"])
-        postings_text, report_text, engine = run_engine(extract)
+        postings_text, report_text = compute_eod(extract)
+        engine = ENGINE_PYTHON
         items, exceptions, totals = parse_postings(postings_text, biz)
         # Validate every record against live accounts before posting
         # anything: the file is imported whole or not at all.
@@ -489,9 +389,7 @@ class EodBatch:
              totals["fee_total_minor"], totals["fee_skipped_count"],
              extract, postings_text, report_text, corr, now()))
         run_id = cur.lastrowid
-        engine_note = ("COBOL LILEOD01" if engine == ENGINE_COBOL
-                       else "Python simulation of COBOL LILEOD01 "
-                            "(COBOL not executed)")
+        engine_note = "Python-native EOD batch"
         for item in items:
             amount = item["amount_minor"]
             if item["kind"] == "interest":
@@ -533,7 +431,6 @@ class EodBatch:
         self.audit(actor, "batch.eod.completed", "batch_run", run_id,
                    None, "completed", corr,
                    {"business_date": biz.isoformat(), "engine": engine,
-                    "cobol_executed": engine == ENGINE_COBOL,
                     **totals})
         row = self.repo.one(
             "SELECT * FROM batch_run WHERE batch_run_id=?", (run_id,))

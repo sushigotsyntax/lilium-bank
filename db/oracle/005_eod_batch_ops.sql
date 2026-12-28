@@ -1,4 +1,4 @@
--- Lilium Bank — COBOL EOD batch tables (LIL-FR-31, ADR 0007)
+-- Lilium Bank — EOD batch tables (LIL-FR-31, ADR 0007)
 -- Fictional bank, synthetic data only. Documentation sketch for the
 -- Oracle target (ADR 0003); the SQLite demo adapter implements the
 -- same model. Ops reconciliation (LIL-FR-13/27) is read-only over
@@ -6,8 +6,8 @@
 -- Code MIT (c) 2026 Manvi Singh (see LICENSE); Lilium Bank
 -- name/logo/artwork all rights reserved.
 --
--- The batch program (cobol/lileod01.cbl) exchanges fixed-width files
--- with the Python core and never connects to the database; these
+-- The Python-native batch engine exchanges fixed-width files
+-- with the core; these
 -- tables are the importer's record of each run. One run per
 -- business date is the idempotency key (eod-<YYYY-MM-DD>).
 -- INT-INTEREST-EXPENSE joins the internal chart of accounts
@@ -18,8 +18,7 @@ CREATE TABLE batch_run (
     batch_run_id         NUMBER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     business_date        DATE          NOT NULL UNIQUE,
     engine               VARCHAR2(30)  NOT NULL
-                         CHECK (engine IN ('cobol-gnucobol',
-                                           'python-simulation')),
+                         CHECK (engine IN ('python')),
     status               VARCHAR2(20)  DEFAULT 'running' NOT NULL
                          CHECK (status IN ('running', 'completed')),
     month_end            NUMBER(1)     DEFAULT 0 NOT NULL,

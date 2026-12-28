@@ -205,7 +205,7 @@ def create_app(db_path=None):
         summary=svc.run_due_standing_orders(
             b.get("business_date") or _date.today().isoformat(),a,corr())
         response.content_type="application/json";return json.dumps(summary)
-    # ---- ops tooling / reconciliation (LIL-FR-13/27) + COBOL EOD
+    # ---- ops tooling / reconciliation (LIL-FR-13/27) + EOD
     # batch (LIL-FR-31). Ops role only (X-Demo-Actor: ops).
     @app.get("/api/v1/reports/reconciliation")
     @app.get("/api/v1/ops/reconciliation")

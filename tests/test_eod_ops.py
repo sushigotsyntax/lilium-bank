@@ -1,13 +1,7 @@
-"""COBOL EOD batch (LIL-FR-31) + ops reconciliation (LIL-FR-13/27).
-
-Engine honesty is tested, not assumed: where cobc is absent the run
-must label itself a Python simulation with COBOL NOT executed; where
-cobc is present the real program is compiled, run, and its postings
-file must be byte-identical to the simulation's.
-"""
+"""Python-native EOD batch (LIL-FR-31) + ops reconciliation
+(LIL-FR-13/27)."""
 import json
 import os
-import shutil
 from datetime import date
 from io import BytesIO
 
@@ -15,9 +9,9 @@ import pytest
 
 from lilium_bank import eod_batch
 from lilium_bank.app import create_app
-from lilium_bank.eod_batch import (build_extract, interest_minor,
-                                   is_month_end, parse_postings,
-                                   run_cobol, simulate_eod)
+from lilium_bank.eod_batch import (build_extract, compute_eod,
+                                   interest_minor, is_month_end,
+                                   parse_postings)
 from lilium_bank.errors import BankError
 from lilium_bank.ops import ageing_bucket
 
@@ -93,17 +87,9 @@ def test_eod_month_end_interest_and_fee(app, svc):
         "INT-INTEREST-EXPENSE")["account_id"]) == -68
     assert svc.balance(svc.internal_account(
         "INT-FEE-INCOME")["account_id"]) == 250
-    # Engine honesty: label must match reality on this machine.
-    cobc_here = bool(shutil.which("cobc")
-                     and eod_batch.cobol_source_path())
-    assert run["cobol_executed"] is cobc_here
-    if cobc_here:
-        assert run["engine"] == "cobol-gnucobol"
-        assert "ENGINE: GNUCOBOL" in run["report_text"]
-    else:
-        assert run["engine"] == "python-simulation"
-        assert "NOT executed" in run["engine_label"]
-        assert "COBOL NOT EXECUTED" in run["report_text"]
+    assert run["engine"] == "python"
+    assert run["engine_label"] == "Python-native EOD batch engine"
+    assert "ENGINE: PYTHON-NATIVE BATCH" in run["report_text"]
     assert "TRIAL BALANCE CHECK" in run["report_text"]
 
 
@@ -190,13 +176,13 @@ def _sample_extract():
     return build_extract(date(2026, 12, 31), accounts, 5, 3)
 
 
-def test_fixed_width_contract_and_simulation_golden():
+def test_fixed_width_contract_golden():
     extract = _sample_extract()
     lines = extract.splitlines()
     assert all(len(ln) == 80 for ln in lines)
     assert lines[0].startswith("H2026123100250000000250Y")
     assert lines[-1].startswith("T0000000003+000001249500")
-    postings, report = simulate_eod(extract)
+    postings, report = compute_eod(extract)
     assert all(len(ln) == 80 for ln in postings.splitlines())
     items, exceptions, totals = parse_postings(postings, date(2026, 12, 31))
     assert totals == {"interest_total_minor": 68, "fee_total_minor": 250,
@@ -209,61 +195,16 @@ def test_fixed_width_contract_and_simulation_golden():
 def test_extract_trailer_mismatch_refused():
     extract = _sample_extract().replace("T0000000003", "T0000000009")
     with pytest.raises(BankError) as exc:
-        simulate_eod(extract)
+        compute_eod(extract)
     assert exc.value.code == "BATCH_INPUT_INVALID"
 
 
 def test_postings_trailer_tamper_refused():
-    postings, _ = simulate_eod(_sample_extract())
+    postings, _ = compute_eod(_sample_extract())
     tampered = postings.replace("000000000068", "000000000069", 1)
     with pytest.raises(BankError) as exc:
         parse_postings(tampered, date(2026, 12, 31))
     assert exc.value.code == "BATCH_OUTPUT_INVALID"
-
-
-def test_cobol_source_structure():
-    path = os.path.join(REPO, "cobol", "lileod01.cbl")
-    source = open(path, encoding="utf-8").read()
-    for token in (">>SOURCE FREE", "IDENTIFICATION DIVISION",
-                  "PROGRAM-ID. LILEOD01", "ENVIRONMENT DIVISION",
-                  "FILE-CONTROL", "SELECT EOD-INPUT",
-                  "SELECT EOD-POSTINGS", "SELECT EOD-REPORT",
-                  "DATA DIVISION", "FILE SECTION", "FD EOD-INPUT",
-                  "FD EOD-POSTINGS", "FD EOD-REPORT",
-                  "WORKING-STORAGE SECTION", "PROCEDURE DIVISION",
-                  "INTEREST-PARA", "FEE-PARA", "CHECK-TRAILER-PARA",
-                  "WRITE-REPORT-SUMMARY-PARA", "STOP RUN RETURNING",
-                  "PIC X(80)"):
-        assert token in source, token
-    # Record layouts in the source sum to the 80-byte contract.
-    assert "PIC X(36)" in source and "PIC X(26)" in source
-
-
-@pytest.mark.skipif(not shutil.which("cobc"),
-                    reason="cobc (GnuCOBOL) not installed here; "
-                           "simulation path is labelled instead")
-def test_cobol_compiles_runs_and_matches_simulation():
-    extract = _sample_extract()
-    cobol_postings, cobol_report = run_cobol(extract)
-    sim_postings, _ = simulate_eod(extract)
-    assert cobol_postings == sim_postings           # byte-identical
-    assert "ENGINE: GNUCOBOL" in cobol_report
-    assert "INPUT TRAILER CHECK: OK" in cobol_report
-
-
-def test_forced_cobol_without_compiler_errors_not_simulates(monkeypatch):
-    monkeypatch.setenv("LILIUM_EOD_ENGINE", "cobol")
-    monkeypatch.setattr(eod_batch.shutil, "which", lambda _: None)
-    with pytest.raises(BankError) as exc:
-        eod_batch.run_engine(_sample_extract())
-    assert exc.value.code == "BATCH_ENGINE_UNAVAILABLE"
-
-
-def test_forced_simulation_is_labelled(monkeypatch):
-    monkeypatch.setenv("LILIUM_EOD_ENGINE", "simulate")
-    _, report, engine = eod_batch.run_engine(_sample_extract())
-    assert engine == "python-simulation"
-    assert "COBOL NOT EXECUTED" in report
 
 
 # ---- reconciliation / ops (LIL-FR-13/27) -----------------------------------
@@ -368,7 +309,7 @@ def test_ops_page_renders_scr_ops_01(app, svc):
     s, b = call(app, "GET", "/ops", headers={"Cookie": "lilium_actor=ops"})
     html = b.decode()
     assert s == 200 and "SCR-OPS-01" in html
-    assert "Reconciliation" in html and "LILEOD01" in html
+    assert "Reconciliation" in html and "End-of-day batch" in html
     assert "INT-SUSPENSE" in html
 
 

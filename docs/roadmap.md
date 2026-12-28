@@ -67,11 +67,11 @@ policy, held-transfer release, audit search, trial-balance report.
    `/api/v1/open-banking` + `/v1` aliases; BankApiScope's client verified
    against it over HTTP. Berlin Group-inspired, not conformant; UK shape
    stays in BankApiScope. See docs/open-banking.md, ADR 0006.
-2. **COBOL batch module** (LIL-FR-31): **built 28 Dec 2026 (v0.5.0)** —
-   GnuCOBOL EOD program (savings interest ACT/365, month-end fee,
+2. **EOD batch module** (LIL-FR-31): **built 28 Dec 2026 (v0.5.0)** —
+   Python-native EOD engine (savings interest ACT/365, month-end fee,
    trial-balance report) over a fixed-width file contract, golden-file
-   tests, compile-and-run test in CI/Docker, labelled Python simulation
-   only where cobc is absent. See docs/eod-batch.md, ADR 0007.
+   tests. See docs/eod-batch.md, ADR 0007. (COBOL removed from the
+   stack same day by Manvi's decision.)
 3. **Cards** (LIL-FR-28): issuance, authorisation holds, clearing.
 4. **Loans** (LIL-FR-29): disbursement, schedule, interest accrual —
    interest method decision required first.

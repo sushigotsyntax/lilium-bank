@@ -30,7 +30,7 @@
 | API | Endpoint contracts, error model, authn/z, ownership 404s, idempotency replay/conflict | pytest with in-process WSGI client (BankApiScope pattern) |
 | Message validation | Generated pain/pacs/camt XML validated by MXscope; findings fail CI | MXscope CLI in CI |
 | End-to-end | Lily Luu journeys: onboard → open account → internal transfer → external transfer → statement | pytest + seeded demo data; a small number, kept fast |
-| Batch | COBOL EOD file contract: golden files, trailer-mismatch refusal, reconciliation totals; compile-and-run where cobc exists (CI/Docker), labelled simulation elsewhere | File-based tests in `tests/test_eod_ops.py` |
+| Batch | EOD file contract: golden files, trailer-mismatch refusal, reconciliation totals | File-based tests in `tests/test_eod_ops.py` |
 
 ## 3. The QAlytics evidence loop
 

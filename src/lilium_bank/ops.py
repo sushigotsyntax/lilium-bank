@@ -229,7 +229,7 @@ class OpsReports:
             "last_eod_batch": (
                 {k: latest_batch[k] for k in (
                     "batch_run_id", "business_date", "status", "engine",
-                    "engine_label", "cobol_executed", "month_end",
+                    "engine_label", "month_end",
                     "accounts_processed", "interest_total_minor",
                     "fee_total_minor", "fee_skipped_count",
                     "postings_imported", "created_at")}
