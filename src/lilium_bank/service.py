@@ -4,13 +4,14 @@ import hashlib, json, logging, uuid
 from datetime import datetime, timezone
 from .errors import BankError
 from .iban import make_de_iban, valid_iban
+from .standing_orders import StandingOrders
 from .statements import build_statement, camt053_xml
 log=logging.getLogger("lilium")
 EXTERNAL_FEE_MINOR=50  # EUR 0.50, visible fee posting (BR-08)
 PER_TRANSFER_LIMIT_MINOR=1_000_000  # EUR 10,000 (BR-04)
 def now(): return datetime.now(timezone.utc).isoformat()
 def money(minor,currency="EUR"): return {"amount_minor":minor,"currency":currency}
-class BankService:
+class BankService(StandingOrders):
     def __init__(self,repo): self.repo=repo
     # ---- helpers
     def audit(self,actor,action,entity,eid,before,after,corr,detail=None):

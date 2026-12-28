@@ -44,14 +44,16 @@ statement export, pacs.008-shaped message export validated by MXscope in CI.
 - MXscope validates generated XML with zero findings under the SEPA profile.
 - Revisit repo public/private and licence at slice exit (requirements §8.6).
 
-## Slice 3 — Standing orders, ops tooling, reconciliation
+## Slice 3 — Standing orders, ops tooling, reconciliation (standing orders built 28 Dec 2026)
 
 **Scope:** LIL-FR-13, 23, 27. Batch execution with explicit failure/retry
 policy, held-transfer release, audit search, trial-balance report.
 
 **Exit criteria**
-- A standing order executes, fails for insufficient funds, and reports the
-  failure with a reason — all three visible in UI, audit and logs.
+- [x] A standing order executes, fails for insufficient funds, and reports
+  the failure with a reason — all three visible in UI, audit and logs.
+  (Retry policy: next business day ×2, then period skipped; per-period
+  idempotency key `so-<id>-<date>`; SCR-SO-01 in both UIs.)
 - Reconciliation report proves derived = cached (if cache exists) and
   debits = credits, on demand.
 

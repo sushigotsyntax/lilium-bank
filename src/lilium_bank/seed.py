@@ -1,5 +1,6 @@
 
 """Synthetic seed: Lily Luu (they/them), fictional Lilium Bank."""
+from datetime import date
 from .service import now
 def seed(svc):
     repo=svc.repo
@@ -13,3 +14,11 @@ def seed(svc):
     savings=svc.open_account(lily["customer_id"],"savings",actor,corr,overdraft_limit_minor=0)
     equity=svc.internal_account("INT-EQUITY")["account_id"]
     svc.post_entry("opening",[(equity,-1250000),(current["account_id"],250000),(savings["account_id"],1000000)],corr,"Opening balances (synthetic seed)")
+    # Slice 3 seed: Lily's rent standing order, first execution due today
+    # so "run due" in the demo does something visible immediately.
+    svc.create_standing_order(
+        lily["customer_id"], current["account_id"], 85000, "monthly",
+        date.today().isoformat(), actor, corr,
+        creditor_iban="DE44500105175407324931",
+        creditor_name="Lilium Lettings",
+        remittance="Rent — standing order")

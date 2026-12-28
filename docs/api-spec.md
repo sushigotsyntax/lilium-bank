@@ -87,8 +87,11 @@ Catalogue (initial): `VALIDATION_FAILED`, `UNAUTHENTICATED`, `FORBIDDEN`,
 
 | Method & path | Purpose | Notes |
 | --- | --- | --- |
-| `POST /api/v1/standing-orders` | Create standing order | |
-| `GET /api/v1/standing-orders` / `DELETE …/{id}` | List / cancel | Cancellation is a state, not a delete |
+| `POST /api/v1/standing-orders` | Create standing order | Internal or external creditor, weekly/monthly, start/end |
+| `GET /api/v1/standing-orders` / `GET …/{id}` | List / get + execution history | |
+| `PATCH …/{id}` | Amend amount/creditor/frequency/end | Active orders only; 409 otherwise |
+| `DELETE …/{id}` / `POST …/{id}/cancel` | Cancel | Cancellation is a state, not a delete |
+| `POST /api/v1/standing-orders/run-due` | Batch execution for a business date | Demo clock; idempotent per period; AM04 retries next business day ×2 then period skipped |
 | `GET /api/v1/audit?correlation_id=` | Audit search | Ops/auditor, read-only |
 | `GET /api/v1/reports/trial-balance` | Reconciliation report | LIL-FR-13 |
 

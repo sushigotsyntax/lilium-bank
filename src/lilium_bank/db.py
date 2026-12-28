@@ -12,6 +12,9 @@ CREATE TABLE IF NOT EXISTS journal_entry(entry_id INTEGER PRIMARY KEY,entry_type
 CREATE TABLE IF NOT EXISTS posting(posting_id INTEGER PRIMARY KEY,entry_id INTEGER,account_id INTEGER,amount_minor INTEGER,currency TEXT,sequence_no INTEGER,UNIQUE(entry_id,sequence_no));
 CREATE TABLE IF NOT EXISTS transfer(transfer_id INTEGER PRIMARY KEY,transfer_type TEXT,debtor_account_id INTEGER,creditor_account_id INTEGER,creditor_iban TEXT,creditor_name TEXT,amount_minor INTEGER,fee_minor INTEGER DEFAULT 0,currency TEXT,remittance_information TEXT,end_to_end_reference TEXT,state TEXT,reason_code TEXT,journal_entry_id INTEGER,reverses_transfer_id INTEGER,correlation_id TEXT,created_at TEXT);
 CREATE TABLE IF NOT EXISTS idempotency_key(actor_id TEXT,idempotency_key TEXT,request_hash TEXT,transfer_id INTEGER,created_at TEXT,PRIMARY KEY(actor_id,idempotency_key));
+CREATE TABLE IF NOT EXISTS standing_order(standing_order_id INTEGER PRIMARY KEY,customer_id INTEGER,debtor_account_id INTEGER,creditor_account_id INTEGER,creditor_iban TEXT,creditor_name TEXT,amount_minor INTEGER,currency TEXT,remittance_information TEXT,frequency TEXT,anchor_day INTEGER,start_date TEXT,end_date TEXT,next_scheduled_date TEXT,next_attempt_date TEXT,attempts_for_period INTEGER DEFAULT 0,status TEXT,created_at TEXT,updated_at TEXT,cancelled_at TEXT);
+CREATE TABLE IF NOT EXISTS standing_order_execution(execution_id INTEGER PRIMARY KEY,standing_order_id INTEGER,scheduled_date TEXT,attempt_date TEXT,attempt_no INTEGER,status TEXT,reason_code TEXT,detail TEXT,transfer_id INTEGER,created_at TEXT);
+CREATE UNIQUE INDEX IF NOT EXISTS so_one_success_per_period ON standing_order_execution(standing_order_id,scheduled_date) WHERE status='executed';
 CREATE TABLE IF NOT EXISTS audit_log(audit_id INTEGER PRIMARY KEY,occurred_at TEXT,actor_type TEXT,actor_id TEXT,action TEXT,entity_type TEXT,entity_id TEXT,before_state TEXT,after_state TEXT,correlation_id TEXT,detail TEXT);
 """
 class SqliteRepository:
@@ -28,6 +31,6 @@ class SqliteRepository:
         with self.lock: return self.conn.execute(sql,args).fetchall()
     def reset(self):
         with self.lock:
-            for t in ["posting","journal_entry","transfer","idempotency_key","audit_log","account_holder","account","kyc_check","customer"]:
+            for t in ["standing_order_execution","standing_order","posting","journal_entry","transfer","idempotency_key","audit_log","account_holder","account","kyc_check","customer"]:
                 self.conn.execute(f"DELETE FROM {t}")
             self.conn.commit()

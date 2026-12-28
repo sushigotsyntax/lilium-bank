@@ -7,6 +7,8 @@ src/lilium_bank/errors.py
 src/lilium_bank/iban.py
 src/lilium_bank/seed.py
 src/lilium_bank/service.py
+src/lilium_bank/standing_orders.py
+src/lilium_bank/statements.py
 src/lilium_bank.egg-info/PKG-INFO
 src/lilium_bank.egg-info/SOURCES.txt
 src/lilium_bank.egg-info/dependency_links.txt

@@ -139,3 +139,129 @@ def test_statement_negative_balance_dbit_indicator(svc):
     assert st["closing_balance_minor"]==-20000 and st["balance_proof"]["holds"]
     xml=svc.statement_camt053(acct["account_id"])
     assert "<Amt Ccy=\"EUR\">200.00</Amt>" in xml and xml.count("<CdtDbtInd>DBIT</CdtDbtInd>")>=2
+
+# ---- slice 3: standing orders (LIL-FR-23) ----
+from lilium_bank.standing_orders import next_business_day, next_occurrence
+def test_schedule_month_end_clamping():
+    # Anchor day survives short months: 31 Jan -> 28 Feb -> 31 Mar
+    assert next_occurrence(date(2026,1,31),"monthly",31)==date(2026,2,28)
+    assert next_occurrence(date(2026,2,28),"monthly",31)==date(2026,3,31)
+    assert next_occurrence(date(2028,1,31),"monthly",31)==date(2028,2,29)
+    assert next_occurrence(date(2026,12,28),"weekly")==date(2027,1,4)
+    # Friday -> Monday
+    assert next_business_day(date(2026,12,25))==date(2026,12,28)
+def test_seeded_rent_executes_with_fee_and_rerun_no_double_pay(app,svc):
+    a=accounts(app);cur=a[0]
+    s,b=call(app,"GET","/api/v1/standing-orders",headers=LILY)
+    orders=json.loads(b)["standing_orders"]
+    assert s==200 and len(orders)==1
+    assert orders[0]["creditor_name"]=="Lilium Lettings"
+    assert orders[0]["amount_minor"]==85000 and orders[0]["status"]=="active"
+    today=date.today().isoformat()
+    s,b=call(app,"POST","/api/v1/standing-orders/run-due",
+             {"business_date":today},OPS)
+    summary=json.loads(b)
+    assert s==200 and summary["executed"]==1 and summary["failed"]==0
+    assert summary["attempts"][0]["fee_minor"]==50
+    assert summary["attempts"][0]["transfer_state"]=="queued"
+    assert svc.balance(cur["account_id"])==250000-85050
+    assert svc.trial_balance()==0
+    # Re-running the same business date: nothing due, nothing double-paid
+    s,b=call(app,"POST","/api/v1/standing-orders/run-due",
+             {"business_date":today},OPS)
+    assert json.loads(b)["executed"]==0
+    assert svc.balance(cur["account_id"])==250000-85050
+    ex=svc.standing_order_executions()
+    assert len(ex)==1 and ex[0]["status"]=="executed"
+    # Next period is one month on, anchored
+    so=svc.standing_order(orders[0]["standing_order_id"])
+    assert so["next_scheduled_date"]==next_occurrence(
+        date.today(),"monthly",date.today().day).isoformat()
+def test_internal_standing_order_catch_up(app,svc):
+    a=accounts(app);cur,sav=a[0],a[1]
+    svc.cancel_standing_order(1,("ops","t"),"c")  # silence seeded rent
+    so=svc.create_standing_order(1,cur["account_id"],1000,"weekly",
+        "2026-01-05",("customer",1),"c",creditor_id=sav["account_id"],
+        remittance="weekly save")
+    # Clock jumps three weeks: three periods execute in order
+    summary=svc.run_due_standing_orders("2026-01-26",("ops","t"),"c")
+    assert summary["executed"]==4  # 5, 12, 19, 26 Jan
+    assert svc.balance(cur["account_id"])==250000-4000
+    assert svc.balance(sav["account_id"])==1000000+4000
+    assert svc.trial_balance()==0
+    assert svc.standing_order(so["standing_order_id"])[
+        "next_scheduled_date"]=="2026-02-02"
+def test_insufficient_funds_retry_then_skip(app,svc):
+    a=accounts(app);cur,sav=a[0],a[1]
+    svc.cancel_standing_order(1,("ops","t"),"c")
+    so=svc.create_standing_order(1,cur["account_id"],999900,"monthly",
+        "2026-01-30",("customer",1),"c",creditor_id=sav["account_id"],
+        remittance="too big")  # 2026-01-30 is a Friday
+    summary=svc.run_due_standing_orders("2026-01-30",("ops","t"),"c")
+    assert summary["executed"]==0 and summary["failed"]==1
+    assert summary["attempts"][0]["reason_code"]=="AM04"
+    state=svc.standing_order(so["standing_order_id"])
+    assert state["attempts_for_period"]==1
+    assert state["next_attempt_date"]=="2026-02-02"  # next business day
+    # Advance past both retries: period skipped, schedule moves on
+    summary=svc.run_due_standing_orders("2026-02-10",("ops","t"),"c")
+    assert summary["failed"]==2 and summary["skipped"]==1
+    history=svc.standing_order_executions(so["standing_order_id"])
+    assert [h["status"] for h in reversed(history)]==[
+        "failed","failed","failed","skipped"]
+    state=svc.standing_order(so["standing_order_id"])
+    assert state["next_scheduled_date"]=="2026-02-28"  # anchor 30 clamped
+    assert state["attempts_for_period"]==0 and state["status"]=="active"
+    assert svc.balance(cur["account_id"])==250000  # nothing posted
+    assert svc.trial_balance()==0
+def test_retry_succeeds_after_funding(app,svc):
+    a=accounts(app);cur,sav=a[0],a[1]
+    svc.cancel_standing_order(1,("ops","t"),"c")
+    so=svc.create_standing_order(1,cur["account_id"],260000,"monthly",
+        "2026-01-15",("customer",1),"c",creditor_id=sav["account_id"])
+    summary=svc.run_due_standing_orders("2026-01-15",("ops","t"),"c")
+    assert summary["failed"]==1
+    svc.internal_transfer(sav["account_id"],cur["account_id"],50000,
+        "top up",("customer",1),"topup","c")
+    summary=svc.run_due_standing_orders("2026-01-16",("ops","t"),"c")
+    assert summary["executed"]==1
+    assert summary["attempts"][0]["attempt_no"]==2
+    assert svc.balance(cur["account_id"])==250000+50000-260000
+def test_cancel_stops_future_and_amend(app,svc):
+    a=accounts(app);cur,sav=a[0],a[1]
+    s,b=call(app,"POST","/api/v1/standing-orders",
+        {"debtor_account_id":cur["account_id"],
+         "creditor_account_id":sav["account_id"],"amount_minor":2000,
+         "frequency":"weekly","start_date":"2026-02-02",
+         "remittance_information":"save"},LILY)
+    so=json.loads(b);assert s==201
+    s,b=call(app,"PATCH",f"/api/v1/standing-orders/{so['standing_order_id']}",
+             {"amount_minor":3000,"frequency":"monthly"},LILY)
+    amended=json.loads(b)
+    assert s==200 and amended["amount_minor"]==3000
+    assert amended["frequency"]=="monthly"
+    s,b=call(app,"DELETE",f"/api/v1/standing-orders/{so['standing_order_id']}",
+             headers=LILY)
+    assert json.loads(b)["status"]=="cancelled"
+    svc.cancel_standing_order(1,("ops","t"),"c")
+    summary=svc.run_due_standing_orders("2026-06-01",("ops","t"),"c")
+    assert summary["executed"]==0 and summary["attempts"]==[]
+    assert svc.balance(cur["account_id"])==250000
+    # Amending a cancelled order conflicts; audit trail has the story
+    s,b=call(app,"PATCH",f"/api/v1/standing-orders/{so['standing_order_id']}",
+             {"amount_minor":1},LILY)
+    assert s==409
+    actions=[r["action"] for r in svc.repo.all(
+        "SELECT action FROM audit_log WHERE entity_type='standing_order'")]
+    assert "standing_order.created" in actions
+    assert "standing_order.amended" in actions
+    assert "standing_order.cancelled" in actions
+def test_standing_order_end_date_completes(app,svc):
+    a=accounts(app);cur,sav=a[0],a[1]
+    svc.cancel_standing_order(1,("ops","t"),"c")
+    so=svc.create_standing_order(1,cur["account_id"],500,"weekly",
+        "2026-03-02",("customer",1),"c",creditor_id=sav["account_id"],
+        end_date="2026-03-16")
+    summary=svc.run_due_standing_orders("2026-04-01",("ops","t"),"c")
+    assert summary["executed"]==3  # 2, 9, 16 Mar then completed
+    assert svc.standing_order(so["standing_order_id"])["status"]=="completed"

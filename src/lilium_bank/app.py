@@ -143,6 +143,62 @@ def create_app(db_path=None):
     def reverse(tid):
         a=require_actor();response.status=201;response.content_type="application/json"
         return json.dumps(svc.reverse_transfer(tid,a,corr()))
+
+    # ---- standing orders (slice 3, LIL-FR-23) ----
+    def own_standing_order(so_id):
+        a=require_actor();so=svc.standing_order(so_id)
+        if a[0]=="customer" and so["customer_id"]!=a[1]:
+            raise BankError("NOT_FOUND","Standing order not found.",404)
+        return so
+    @app.post("/api/v1/standing-orders")
+    @api
+    def create_so():
+        a=require_actor();b=body();own_account(int(b["debtor_account_id"]))
+        customer_id=a[1] if a[0]=="customer" else int(b["customer_id"])
+        so=svc.create_standing_order(customer_id,int(b["debtor_account_id"]),
+            amount(b),b.get("frequency","monthly"),b["start_date"],a,corr(),
+            creditor_id=(int(b["creditor_account_id"]) if b.get("creditor_account_id") else None),
+            creditor_iban=b.get("creditor_iban"),creditor_name=b.get("creditor_name"),
+            remittance=b.get("remittance_information",""),end_date=b.get("end_date"))
+        response.status=201;response.content_type="application/json";return json.dumps(so)
+    @app.get("/api/v1/standing-orders")
+    @api
+    def list_so():
+        a=require_actor();response.content_type="application/json"
+        rows=svc.standing_orders_for(a[1] if a[0]=="customer" else None)
+        return json.dumps({"standing_orders":rows,
+            "executions":svc.standing_order_executions()})
+    @app.get("/api/v1/standing-orders/<so_id:int>")
+    @api
+    def get_so(so_id):
+        so=own_standing_order(so_id);response.content_type="application/json"
+        return json.dumps({**so,"executions":svc.standing_order_executions(so_id)})
+    @app.patch("/api/v1/standing-orders/<so_id:int>")
+    @api
+    def amend_so(so_id):
+        a=require_actor();own_standing_order(so_id);b=body()
+        so=svc.amend_standing_order(so_id,a,corr(),
+            amount_minor=(amount(b) if ("amount_minor" in b or "amount" in b) else None),
+            creditor_id=(int(b["creditor_account_id"]) if b.get("creditor_account_id") else None),
+            creditor_iban=b.get("creditor_iban"),creditor_name=b.get("creditor_name"),
+            remittance=b.get("remittance_information"),frequency=b.get("frequency"),
+            end_date=b.get("end_date"),clear_end_date=bool(b.get("clear_end_date")))
+        response.content_type="application/json";return json.dumps(so)
+    @app.delete("/api/v1/standing-orders/<so_id:int>")
+    @app.post("/api/v1/standing-orders/<so_id:int>/cancel")
+    @api
+    def cancel_so(so_id):
+        a=require_actor();own_standing_order(so_id)
+        response.content_type="application/json"
+        return json.dumps(svc.cancel_standing_order(so_id,a,corr()))
+    @app.post("/api/v1/standing-orders/run-due")
+    @api
+    def run_due_so():
+        a=require_actor();b=body()
+        from datetime import date as _date
+        summary=svc.run_due_standing_orders(
+            b.get("business_date") or _date.today().isoformat(),a,corr())
+        response.content_type="application/json";return json.dumps(summary)
     @app.post("/api/v1/demo/reset")
     @api
     def reset():
@@ -200,6 +256,65 @@ def create_app(db_path=None):
             return TPL.get_template("transfer.html").render(accounts=svc.accounts_for(a[1]),idem=uuid.uuid4().hex,result=t)
         except BankError as e:
             return TPL.get_template("transfer.html").render(accounts=svc.accounts_for(a[1]),idem=uuid.uuid4().hex,error=e.message)
+
+    @app.get("/standing-orders")
+    def standing_orders_page():
+        a=actor()
+        if not a: redirect("/login")
+        from datetime import date as _date
+        accounts=svc.accounts_for(a[1]) if a[0]=="customer" else [svc.account(r["account_id"]) for r in repo.all("SELECT account_id FROM account WHERE account_type!='internal'")]
+        return TPL.get_template("standing_orders.html").render(
+            accounts=accounts,
+            orders=svc.standing_orders_for(a[1] if a[0]=="customer" else None),
+            executions=svc.standing_order_executions(),
+            business_date=request.query.get("business_date") or _date.today().isoformat(),
+            result=None,error=None)
+    @app.post("/standing-orders")
+    def standing_orders_submit():
+        a=require_actor();f=request.forms
+        from datetime import date as _date
+        result=None;error=None
+        try:
+            action=f.get("action")
+            if action=="create":
+                own_account(int(f["debtor"]))
+                svc.create_standing_order(a[1],int(f["debtor"]),
+                    int(round(float(f["amount"])*100)),f["frequency"],
+                    f["start_date"],a,corr(),
+                    creditor_id=(int(f["creditor"]) if f.get("kind")=="internal" else None),
+                    creditor_iban=(f.get("creditor_iban") if f.get("kind")=="external" else None),
+                    creditor_name=(f.get("creditor_name") if f.get("kind")=="external" else None),
+                    remittance=f.get("remittance",""),
+                    end_date=f.get("end_date") or None)
+                result="Standing order created."
+            elif action=="amend":
+                own_standing_order(int(f["so_id"]))
+                svc.amend_standing_order(int(f["so_id"]),a,corr(),
+                    amount_minor=int(round(float(f["amount"])*100)),
+                    remittance=f.get("remittance",""),
+                    frequency=f.get("frequency") or None,
+                    end_date=f.get("end_date") or None)
+                result="Standing order amended."
+            elif action=="cancel":
+                own_standing_order(int(f["so_id"]))
+                svc.cancel_standing_order(int(f["so_id"]),a,corr())
+                result="Standing order cancelled — no future executions."
+            elif action=="run-due":
+                summary=svc.run_due_standing_orders(
+                    f.get("business_date") or _date.today().isoformat(),a,corr())
+                result=(f"Batch {summary['business_date']}: "
+                        f"{summary['executed']} executed, "
+                        f"{summary['failed']} failed, "
+                        f"{summary['skipped']} skipped.")
+        except BankError as e:
+            error=f"{e.code} — {e.message}"
+        accounts=svc.accounts_for(a[1]) if a[0]=="customer" else []
+        return TPL.get_template("standing_orders.html").render(
+            accounts=accounts,
+            orders=svc.standing_orders_for(a[1] if a[0]=="customer" else None),
+            executions=svc.standing_order_executions(),
+            business_date=f.get("business_date") or _date.today().isoformat(),
+            result=result,error=error)
     @app.post("/demo/reset")
     def ui_reset():
         repo.reset();seed(svc);redirect("/")

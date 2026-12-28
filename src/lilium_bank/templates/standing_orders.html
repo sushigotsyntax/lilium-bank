@@ -1,0 +1,104 @@
+{% extends "base.html" %}{% block nav_so %}on{% endblock %}{% block body %}
+<div class="screen-head"><h1>Standing Orders</h1><span class="code">SCR-SO-01</span>
+<span class="right">batch execution · retry next business day ×2, then period skipped</span></div>
+{% if result %}<p class="ok">{{ result }}</p>{% endif %}
+{% if error %}<p class="err">{{ error }}</p>{% endif %}
+
+<div class="panel"><h3>Batch — run due executions</h3>
+<form method="post" action="/standing-orders">
+<input type="hidden" name="action" value="run-due">
+<div class="form-grid">
+<label>Business date<input type="date" name="business_date" id="biz-date" value="{{ business_date }}"></label>
+</div>
+<p>
+<button class="btn" type="submit">RUN DUE →</button>
+<button class="btn alt" type="button" data-advance="1">+1 DAY</button>
+<button class="btn alt" type="button" data-advance="7">+1 WEEK</button>
+<button class="btn alt" type="button" data-advance="month">+1 MONTH</button>
+</p>
+<p class="mono">Simulate the clock, then run due. Each execution is a normal
+transfer through the ledger (external orders pay the €0.50 fee). Re-running
+the same date never double-pays — executions are idempotent per period.</p>
+</form></div>
+
+<div class="panel"><h3>Standing orders on file</h3>
+<div class="tbl"><table>
+<thead><tr><th>#</th><th>Creditor</th><th class="num">Amount</th><th>Frequency</th>
+<th>Next execution</th><th>End</th><th>Status</th><th>Ops action</th></tr></thead>
+<tbody>{% for o in orders %}<tr>
+<td class="mono">SO-{{ o.standing_order_id }}</td>
+<td>{{ o.creditor_name or "Own account" }}{% if o.creditor_iban %}<br><span class="mono">{{ o.creditor_iban }}</span>{% endif %}
+{% if o.remittance_information %}<br><span class="mono">{{ o.remittance_information }}</span>{% endif %}</td>
+<td class="num">{{ o.amount_minor|eur }}</td>
+<td>{{ o.frequency|upper }}</td>
+<td class="mono">{{ o.next_scheduled_date }}{% if o.attempts_for_period %}<br>retry {{ o.attempts_for_period }}/2 on {{ o.next_attempt_date }}{% endif %}</td>
+<td class="mono">{{ o.end_date or "—" }}</td>
+<td><span class="st {{ o.status }}">{{ o.status|upper }}</span></td>
+<td>{% if o.status == "active" %}
+<form method="post" action="/standing-orders" style="display:inline">
+<input type="hidden" name="action" value="cancel">
+<input type="hidden" name="so_id" value="{{ o.standing_order_id }}">
+<button class="btn alt" type="submit">CANCEL</button></form>
+<details><summary class="mono">AMEND</summary>
+<form method="post" action="/standing-orders">
+<input type="hidden" name="action" value="amend">
+<input type="hidden" name="so_id" value="{{ o.standing_order_id }}">
+<label>Amount (EUR)<input name="amount" value="{{ '%.2f'|format(o.amount_minor/100) }}"></label>
+<label>Frequency<select name="frequency">
+<option value="weekly" {% if o.frequency == "weekly" %}selected{% endif %}>WEEKLY</option>
+<option value="monthly" {% if o.frequency == "monthly" %}selected{% endif %}>MONTHLY</option></select></label>
+<label>Remittance<input name="remittance" value="{{ o.remittance_information or '' }}"></label>
+<label>End date<input type="date" name="end_date" value="{{ o.end_date or '' }}"></label>
+<button class="btn" type="submit">SAVE AMENDMENT</button></form></details>
+{% else %}<span class="mono">—</span>{% endif %}</td>
+</tr>{% else %}<tr><td colspan="8" class="mono">No standing orders yet.</td></tr>{% endfor %}
+</tbody></table></div></div>
+
+<div class="panel"><h3>New standing order</h3>
+<form method="post" action="/standing-orders">
+<input type="hidden" name="action" value="create">
+<div class="form-grid">
+<label>Debtor account<select name="debtor">{% for a in accounts %}
+<option value="{{ a.account_id }}">{{ a.account_type|upper }} · {{ a.iban }} · {{ a.balance.amount_minor|eur }}</option>{% endfor %}</select></label>
+<label>Kind<select name="kind" id="so-kind">
+<option value="external">EXTERNAL CREDITOR · FEE €0.50</option>
+<option value="internal">INTERNAL ACCOUNT</option></select></label>
+<label id="so-creditor-wrap">Creditor account<select name="creditor">{% for a in accounts %}
+<option value="{{ a.account_id }}">{{ a.account_type|upper }} · {{ a.iban }}</option>{% endfor %}</select></label>
+<label>Creditor name<input name="creditor_name" value="Lilium Lettings"></label>
+<label>Creditor IBAN<input name="creditor_iban" value="DE44500105175407324931" spellcheck="false"></label>
+<label>Amount (EUR)<input name="amount" value="850.00"></label>
+<label>Frequency<select name="frequency">
+<option value="monthly">MONTHLY</option><option value="weekly">WEEKLY</option></select></label>
+<label>Start date (first execution)<input type="date" name="start_date" value="{{ business_date }}"></label>
+<label>End date (optional)<input type="date" name="end_date"></label>
+<label>Remittance<input name="remittance" value="Rent — standing order"></label>
+</div>
+<p><button class="btn" type="submit">CREATE STANDING ORDER →</button></p>
+</form></div>
+
+<div class="panel"><h3>Execution history — attempts, failures, skips</h3>
+<div class="tbl"><table>
+<thead><tr><th>Order</th><th>Scheduled</th><th>Attempt</th><th>Status</th><th>Reason / detail</th><th>Transfer</th></tr></thead>
+<tbody>{% for e in executions %}<tr>
+<td class="mono">SO-{{ e.standing_order_id }}</td>
+<td class="mono">{{ e.scheduled_date }}</td>
+<td class="mono">#{{ e.attempt_no }} · {{ e.attempt_date }}</td>
+<td><span class="st {{ e.status }}">{{ e.status|upper }}</span></td>
+<td class="mono">{{ e.reason_code or "" }} {{ e.detail or "" }}</td>
+<td class="mono">{{ e.transfer_id or "—" }}</td>
+</tr>{% else %}<tr><td colspan="6" class="mono">No executions yet — run due above.</td></tr>{% endfor %}
+</tbody></table></div></div>
+<script>
+document.querySelectorAll('[data-advance]').forEach(function (btn) {
+  btn.addEventListener('click', function () {
+    var el = document.getElementById('biz-date');
+    var d = new Date(el.value + 'T00:00:00');
+    var step = btn.getAttribute('data-advance');
+    if (step === 'month') d.setMonth(d.getMonth() + 1);
+    else d.setDate(d.getDate() + Number(step));
+    el.value = d.toISOString().slice(0, 10);
+  });
+});
+</script>
+{% endblock %}

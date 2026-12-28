@@ -72,7 +72,7 @@ target architecture.
 © 2026 Manvi Singh. All rights reserved. This is a private portfolio
 repository; no licence is granted to use, copy or redistribute its contents.
 
-## Slices 1–2 — run it (28 Dec 2026)
+## Slices 1–3 — run it (28 Dec 2026)
 
 Foundation + external-transfer core: customers/KYC-lite, accounts
 (DE IBAN, BIC `LILMDEFFXXX`), double-entry ledger with derived balances,
@@ -91,7 +91,18 @@ plus a camt.053.001.08-flavoured XML export
 (`GET /api/v1/accounts/{id}/statement.xml`, UI at `/statements`) that the
 test suite validates with MXscope under the SEPA and generic profiles —
 zero findings. Honest scope: a documented camt.053 subset, MXscope-
-validated, not scheme-certified. 16 tests.
+validated, not scheme-certified.
+
+Slice 3 (28 Dec 2026) adds standing orders (LIL-FR-23): create/amend/cancel
+(internal or external creditor, weekly/monthly with month-end clamping —
+31 Jan → 28 Feb → 31 Mar), a business-date-driven batch (`run-due`, demo
+clock can be advanced), and execution history. Each execution is a normal
+transfer through the ledger (external orders pay the €0.50 fee), idempotent
+per period so re-running the batch never double-pays. Retry policy is
+explicit: insufficient funds (AM04) retries on the next business day, up to
+2 retries, then the period is recorded as skipped and the schedule moves
+on. Lily's €850 monthly rent to Lilium Lettings is seeded due today.
+UI at `/standing-orders` (SCR-SO-01). 23 tests.
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -e ".[test]"
