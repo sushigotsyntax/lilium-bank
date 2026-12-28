@@ -19,6 +19,11 @@ ENGINE line reads `PYTHON-NATIVE BATCH`.
 
 ## Business rules
 
+- **EUR accounts only (slice 6):** interest and the monthly fee are
+  EUR products and the fixed-width extract carries no currency
+  field, so GBP accounts are excluded from the batch rather than
+  charged a EUR fee against a GBP balance.
+
 - **Savings interest:** 2.50% per annum (250 bps), ACT/365 daily
   accrual — `balance × 250 / 10000 / 365` — Decimal half-up to
   whole minor units. Open or frozen savings

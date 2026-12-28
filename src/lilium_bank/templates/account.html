@@ -4,11 +4,13 @@
 <div class="panel"><h3>Account {{ account.account_number }} · {{ account.account_type|upper }}</h3>
 <dl class="kv">
 <div><dt>IBAN</dt><dd class="mono">{{ account.iban }}</dd></div>
+{% if account.sort_code %}<div><dt>Sort code</dt><dd class="mono">{{ account.sort_code }} · acct {{ account.account_number }}</dd></div>{% endif %}
+<div><dt>Currency</dt><dd>{{ account.currency }}</dd></div>
 <div><dt>BIC</dt><dd class="mono">{{ account.bic }}</dd></div>
 <div><dt>Status</dt><dd><span class="st {{ account.status }}">{{ account.status|upper }}</span></dd></div>
-<div><dt>Derived balance</dt><dd>{{ account.balance.amount_minor|eur }}</dd></div>
-<div><dt>Available</dt><dd>{{ account.available_balance.amount_minor|eur }}</dd></div>
-<div><dt>Overdraft limit</dt><dd>{{ account.overdraft_limit_minor|eur }}</dd></div>
+<div><dt>Derived balance</dt><dd>{{ account.balance.amount_minor|money(account.currency) }}</dd></div>
+<div><dt>Available</dt><dd>{{ account.available_balance.amount_minor|money(account.currency) }}</dd></div>
+<div><dt>Overdraft limit</dt><dd>{{ account.overdraft_limit_minor|money(account.currency) }}</dd></div>
 </dl></div>
 <div class="panel"><h3>Journal postings on this account</h3>
 <div class="tbl"><table><thead><tr><th>Booked</th><th>Entry</th><th>Type</th><th>Narrative</th><th class="num">Posting</th></tr></thead>
@@ -16,7 +18,7 @@
 <td class="mono">{{ p.booking_timestamp[:19].replace("T"," ") }}</td>
 <td class="mono">#{{ p.entry_id }}</td><td>{{ p.entry_type|upper }}</td>
 <td>{{ p.narrative }}</td>
-<td class="num {% if p.amount_minor < 0 %}neg{% else %}pos{% endif %}">{{ p.amount_minor|eur }}</td>
+<td class="num {% if p.amount_minor < 0 %}neg{% else %}pos{% endif %}">{{ p.amount_minor|money(p.currency) }}</td>
 </tr>{% endfor %}</tbody></table></div></div>
 <p><a class="btn alt" href="/">← F2 CUSTOMER INQUIRY</a></p>
 {% endblock %}

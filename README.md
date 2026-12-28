@@ -29,7 +29,7 @@ and it is designed to sit alongside three sibling tools:
 agreed before implementation began, in the same way a systems analyst
 would work on a real core-banking change. Slices 1–3 (ledger, transfers,
 statements, standing orders) and the Open Banking module (LIL-FR-30) are
-built and tested — v0.5.0, 97 tests. See "Slices 1–3", "Open Banking
+built and tested — v0.6.0, 120 tests. See "Slices 1–3", "Open Banking
 module" and "EOD batch + ops reconciliation" below.
 
 ## Documentation map
@@ -95,14 +95,17 @@ nightly. Defaults approved 28 Dec 2026: no overdraft by default; an
 arranged overdraft (ops-granted only, capped at €5,000) is the explicit
 exception. Customers open accounts only for themselves, debit only
 their own accounts (enforced in the service layer, so web form, API and
-wrappers share the check), and settle/return/reverse are ops actions.
+wrappers share the check), read only transfers on accounts they hold
+(debtor or creditor side; an unrelated customer gets the same 404 as a
+missing transfer, so IDs cannot be probed), and settle/return/reverse
+are ops actions.
 Transfers post atomically — ownership, idempotency, balance check,
 journal, fee, transfer row and audit in one `BEGIN IMMEDIATE`
 transaction — so concurrent transfers cannot overspend. Money is
 integer minor units or an exact decimal string, never a float, on
 every surface including the web forms (dot-decimal only: "1,50" is
-rejected with a validation message, never a 500). EUR only, statements before
-standing orders.
+rejected with a validation message, never a 500). EUR first (GBP + FX
+in slice 6, below), statements before standing orders.
 
 Slice 2 (28 Dec 2026) adds statements (LIL-FR-25/26): per account/period
 OPBD, entries with running balance and counterparty where known, credits/
@@ -116,7 +119,9 @@ validated, not scheme-certified.
 Slice 3 (28 Dec 2026) adds standing orders (LIL-FR-23): create/amend/cancel
 (internal or external creditor, weekly/monthly with month-end clamping —
 31 Jan → 28 Feb → 31 Mar), a business-date-driven batch (`run-due`, demo
-clock can be advanced), and execution history. Each execution is a normal
+clock can be advanced; ops/system actor only, enforced in the service
+layer — a customer actor is refused 403 and nothing executes), and
+execution history. Each execution is a normal
 transfer through the ledger (external orders pay the €0.50 fee), idempotent
 per period so re-running the batch never double-pays. Retry policy is
 explicit: insufficient funds (AM04) retries on the next business day, up to
@@ -188,6 +193,29 @@ items, exceptions. API: `POST /api/v1/ops/eod-batch`,
 `GET /api/v1/reports/reconciliation`,
 `GET /api/v1/reports/trial-balance` (ops role). Detail:
 [docs/eod-batch.md](docs/eod-batch.md),
-[ADR 0007](docs/adr/0007-eod-batch-and-ops.md). 97 tests total
-(16 EOD/ops, 43 code-review regressions in `tests/test_review_fixes.py`; the MXscope validation test runs where the sibling
-repo is present and skips cleanly elsewhere).
+[ADR 0007](docs/adr/0007-eod-batch-and-ops.md).
+
+## GBP accounts + FX conversion (LIL-FR-32/33, v0.6.0)
+
+Multi-currency ledger: Lily also holds a GBP current account
+(fictional sort code `12-34-56`, 8-digit account number, GB IBAN,
+£1,200 seeded) beside her EUR current/savings. FX conversion
+between own EUR/GBP accounts at a **deterministic demo mid rate
+EURGBP 0.8500 with a 0.5% spread and no separate fee** — synthetic
+rates, labelled not market data in API, UI and audit. Quote first
+(`GET /api/v1/fx/quote`), then convert
+(`POST /api/v1/transfers/fx`, Idempotency-Key required); the
+response shows mid/customer rate, spread and converted amount.
+Postings balance **per currency** (FX position + spread-income
+internal accounts; spread = mid value − converted, half-up minor
+units, rounding residual in spread income), and reconciliation
+reports the trial balance per currency — a EUR surplus can never
+hide a GBP hole. Guards: internal transfers and standing orders
+are same-currency only; external payments and Open Banking PIS
+stay EUR-only and refuse GBP clearly (AIS lists the GBP account
+with GBP balances); EOD interest/fee remain EUR products. Detail:
+[ADR 0008](docs/adr/0008-gbp-accounts-and-fx.md). 120 tests total
+(20 GBP/FX in `tests/test_fx_gbp.py`, 16 EOD/ops, 46 code-review
+regressions in `tests/test_review_fixes.py`; the MXscope validation
+test runs where the sibling repo is present and skips cleanly
+elsewhere).

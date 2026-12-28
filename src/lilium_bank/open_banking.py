@@ -552,6 +552,18 @@ class OpenBankingService:
         if debtor is None:
             raise OBError(422, "RESOURCE_UNKNOWN",
                           "Debtor account is not held at this ASPSP.")
+        if debtor["currency"] != "EUR":
+            # PIS is EUR SEPA only (slice 6): a GBP debtor (or a GBP
+            # internal creditor, checked below) is refused clearly at
+            # initiation, not discovered at SCA.
+            raise _format_error(
+                "PIS supports EUR debtor accounts only; GBP payments "
+                "are not supported yet - convert to EUR first.")
+        _creditor_peek = self._account_by_iban(creditor_iban)
+        if _creditor_peek is not None and _creditor_peek["currency"] != "EUR":
+            raise _format_error(
+                "PIS creditor account at this ASPSP is not EUR; "
+                "cross-currency PIS is not supported.")
         # Idempotency-Key is optional on the Berlin-style surface (unlike
         # Lilium's core API, ADR 0004/0006); when present, same key + same
         # body replays, same key + different body conflicts. The SCA
@@ -727,6 +739,10 @@ class OpenBankingService:
         account = self._account_by_iban(iban)
         if account is None:
             raise _resource_unknown("Account is not held at this ASPSP.")
+        if account["currency"] != "EUR":
+            raise _format_error(
+                "Funds confirmation is EUR only; this account is "
+                f"{account['currency']}.")
         available = self.bank.balance(account["account_id"]) \
             + account["overdraft_limit_minor"]
         # Amount only, as in BankApiScope's mock; the €0.50 external fee is

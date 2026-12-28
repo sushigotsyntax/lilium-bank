@@ -12,7 +12,7 @@ from .db import SqliteRepository
 from .errors import BankError
 from .seed import seed
 from .open_banking import register_open_banking
-from .service import BankService
+from .service import BankService, fx_quote
 logging.basicConfig(level=logging.INFO,format="%(message)s")
 log=logging.getLogger("lilium.app")
 _MONEY_RE=re.compile(r"^[+-]?(\d+(\.\d*)?|\.\d+)$")
@@ -33,7 +33,12 @@ def parse_money_minor(text,field="Amount"):
     return int(amount*100)
 TPL=Environment(loader=FileSystemLoader(os.path.join(os.path.dirname(__file__),"templates")),autoescape=select_autoescape(["html"]))
 def eur(minor): return f"€{minor/100:,.2f}"
+def money_fmt(minor,currency="EUR"):
+    symbol={"EUR":"€","GBP":"£"}.get(currency,currency+" ")
+    sign="-" if minor<0 else ""
+    return f"{sign}{symbol}{abs(minor)/100:,.2f}"
 TPL.filters["eur"]=eur
+TPL.filters["money"]=money_fmt
 def create_app(db_path=None):
     repo=SqliteRepository(db_path or os.environ.get("LILIUM_DB",":memory:"))
     svc=BankService(repo);seed(svc)
@@ -128,7 +133,7 @@ def create_app(db_path=None):
     @api
     def health():
         response.content_type="application/json"
-        return json.dumps({"status":"ok","service":"lilium-bank","version":__version__,"adapter":repo.adapter_name,"bic":BANK_BIC,"trial_balance_minor":svc.trial_balance()})
+        return json.dumps({"status":"ok","service":"lilium-bank","version":__version__,"adapter":repo.adapter_name,"bic":BANK_BIC,"trial_balance_minor":svc.trial_balance(),"trial_balance_by_currency_minor":svc.trial_balance_by_currency()})
     @app.post("/api/v1/customers")
     @api
     def create_customer():
@@ -158,7 +163,7 @@ def create_app(db_path=None):
         # Role/ownership + overdraft bounds enforced in the service
         # layer; overdraft_limit_minor is passed raw so a float is
         # refused there, never truncated here.
-        return json.dumps(svc.open_account(req_int(b,"customer_id"),b.get("account_type","current"),a,corr(),b.get("overdraft_limit_minor",0)))
+        return json.dumps(svc.open_account(req_int(b,"customer_id"),b.get("account_type","current"),a,corr(),b.get("overdraft_limit_minor",0),currency=b.get("currency","EUR")))
     @app.get("/api/v1/accounts")
     @api
     def list_accounts():
@@ -196,6 +201,21 @@ def create_app(db_path=None):
         a=require_actor();b=body();own_account(req_int(b,"debtor_account_id"))
         t,replay=svc.internal_transfer(b["debtor_account_id"],req_int(b,"creditor_account_id"),amount(b),b.get("remittance_information",""),a,request.headers.get("Idempotency-Key"),corr())
         response.status=200 if replay else 201;response.content_type="application/json";return json.dumps(t)
+    @app.get("/api/v1/fx/quote")
+    @api
+    def fx_quote_route():
+        require_actor()
+        try: amt=int(request.query.get("amount_minor") or "")
+        except ValueError: raise BankError("VALIDATION_FAILED","amount_minor must be an integer.",400)
+        q=fx_quote((request.query.get("from_currency") or "").upper(),
+                   (request.query.get("to_currency") or "").upper(),amt)
+        response.content_type="application/json";return json.dumps(q)
+    @app.post("/api/v1/transfers/fx")
+    @api
+    def fx_transfer():
+        a=require_actor();b=body();own_account(req_int(b,"debtor_account_id"))
+        t,replay=svc.fx_convert(b["debtor_account_id"],req_int(b,"creditor_account_id"),amount(b),b.get("remittance_information",""),a,request.headers.get("Idempotency-Key"),corr())
+        response.status=200 if replay else 201;response.content_type="application/json";return json.dumps(t)
     @app.post("/api/v1/transfers/external")
     @api
     def external():
@@ -205,7 +225,10 @@ def create_app(db_path=None):
     @app.get("/api/v1/transfers/<tid:int>")
     @api
     def get_transfer(tid):
-        require_actor();response.content_type="application/json";return json.dumps(svc.transfer(tid))
+        # Ownership enforced in the service layer: a customer reads
+        # only transfers on accounts they hold (not-yours is the
+        # same 404 as missing); ops/system read any.
+        a=require_actor();response.content_type="application/json";return json.dumps(svc.get_transfer(tid,a))
     @app.post("/api/v1/transfers/<tid:int>/simulate-settlement")
     @api
     def simulate(tid):
@@ -267,6 +290,9 @@ def create_app(db_path=None):
     @app.post("/api/v1/standing-orders/run-due")
     @api
     def run_due_so():
+        # Ops/system only, enforced in the service layer (customer
+        # is 403 there, same check as the web action); anonymous
+        # is 401 here.
         a=require_actor();b=body()
         from datetime import date as _date
         summary=svc.run_due_standing_orders(
@@ -413,7 +439,9 @@ def create_app(db_path=None):
             # same check the API path has always had.
             amount_minor=parse_money_minor(f.get("amount"))
             debtor=form_int(f,"debtor");idem=f.get("idem") or uuid.uuid4().hex
-            if f.get("kind")=="external":
+            if f.get("kind")=="fx":
+                t,_=svc.fx_convert(debtor,form_int(f,"creditor"),amount_minor,f.get("remittance",""),a,idem,corr())
+            elif f.get("kind")=="external":
                 t,_=svc.external_transfer(debtor,f.get("creditor_iban"),f.get("creditor_name",""),amount_minor,f.get("remittance",""),a,idem,corr())
             else:
                 t,_=svc.internal_transfer(debtor,form_int(f,"creditor"),amount_minor,f.get("remittance",""),a,idem,corr())
@@ -471,6 +499,9 @@ def create_app(db_path=None):
                 svc.cancel_standing_order(form_int(f,"so_id"),a,corr())
                 result="Standing order cancelled — no future executions."
             elif action=="run-due":
+                # Ops/system only (service layer); a customer actor
+                # gets FORBIDDEN rendered as the form error below
+                # and nothing executes.
                 summary=svc.run_due_standing_orders(
                     f.get("business_date") or _date.today().isoformat(),a,corr())
                 result=(f"Batch {summary['business_date']}: "

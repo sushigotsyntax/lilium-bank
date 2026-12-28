@@ -4,17 +4,17 @@
 <div class="panel"><h3>Statement parameters</h3>
 <form method="get" action="/statements"><div class="form-grid">
 <label>Account<select name="account">{% for a in accounts %}
-<option value="{{ a.account_id }}" {% if a.account_id == account_id %}selected{% endif %}>{{ a.account_type|upper }} · {{ a.iban }} · {{ a.balance.amount_minor|eur }}</option>{% endfor %}</select></label>
+<option value="{{ a.account_id }}" {% if a.account_id == account_id %}selected{% endif %}>{{ a.account_type|upper }} · {{ a.iban }} · {{ a.balance.amount_minor|money(a.currency) }}</option>{% endfor %}</select></label>
 <label>Period from<input type="date" name="from" value="{{ statement.period.from }}"></label>
 <label>Period to<input type="date" name="to" value="{{ statement.period.to }}"></label>
 </div><p><button class="btn" type="submit">GENERATE STATEMENT →</button>
 <a class="btn alt" href="/accounts/{{ account_id }}/statement.xml?from={{ statement.period.from }}&amp;to={{ statement.period.to }}">DOWNLOAD camt.053 XML ↓</a></p></form></div>
 <div class="panel"><h3>{{ statement.statement_id }} · {{ statement.account.owner_name }} · {{ statement.account.iban }}</h3>
 <dl class="kv">
-<div><dt>Opening balance (OPBD)</dt><dd>{{ statement.opening_balance_minor|eur }}</dd></div>
-<div><dt>Total credits</dt><dd>{{ statement.total_credits_minor|eur }}</dd></div>
-<div><dt>Total debits</dt><dd>{{ statement.total_debits_minor|eur }}</dd></div>
-<div><dt>Closing balance (CLBD)</dt><dd>{{ statement.closing_balance_minor|eur }}</dd></div>
+<div><dt>Opening balance (OPBD)</dt><dd>{{ statement.opening_balance_minor|money(statement.currency) }}</dd></div>
+<div><dt>Total credits</dt><dd>{{ statement.total_credits_minor|money(statement.currency) }}</dd></div>
+<div><dt>Total debits</dt><dd>{{ statement.total_debits_minor|money(statement.currency) }}</dd></div>
+<div><dt>Closing balance (CLBD)</dt><dd>{{ statement.closing_balance_minor|money(statement.currency) }}</dd></div>
 <div><dt>Balance proof</dt><dd>{% if statement.balance_proof.holds %}<span class="st settled">CLBD = OPBD + CREDITS − DEBITS ✓</span>{% else %}<span class="st returned">PROOF FAILED ✗</span>{% endif %}</dd></div>
 <div><dt>Entries</dt><dd>{{ statement.entry_count }}</dd></div>
 </dl></div>

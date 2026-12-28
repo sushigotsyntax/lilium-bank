@@ -4,7 +4,9 @@ Each test names the claim it pins: account-opening role/overdraft
 rules, web-form debtor ownership, ops-only settle/return/reverse,
 transfer atomicity, overspend race, requirements.txt format,
 ops-only demo reset, frequencyPerDay enforcement, Decimal money
-parsing, and unhandled-exception hardening (the live 502).
+parsing, unhandled-exception hardening (the live 502), and the
+follow-ups: transfer-read ownership and ops/system-only
+standing-order run-due.
 """
 import json
 import re
@@ -645,3 +647,123 @@ def test_ops_transfer_screen_lists_all_accounts(app, svc):
     assert status == 200
     assert theirs["iban"].encode() not in body
     assert mine[0]["iban"].encode() in body
+
+# ---- follow-up: transfer reads are ownership-checked ----------------
+
+def test_get_transfer_debtor_creditor_ops_system_ok_unrelated_404(app, svc):
+    mine = lily_accounts(app)
+    other = verified_customer(svc, "Creditor Person")
+    theirs = svc.open_account(other["customer_id"], "current",
+                              ("ops", "t"), "c")
+    unrelated = verified_customer(svc, "Unrelated Person")
+    t, _ = svc.internal_transfer(mine[0]["account_id"],
+                                 theirs["account_id"], 1000, "pay",
+                                 ("customer", 1), "read-1", "c")
+    tid = t["transfer_id"]
+    # Debtor-owner and creditor-owner can read; ops/system any.
+    assert svc.get_transfer(tid, ("customer", 1))["transfer_id"] == tid
+    assert svc.get_transfer(
+        tid, ("customer", other["customer_id"]))["transfer_id"] == tid
+    assert svc.get_transfer(tid, ("ops", "t"))["transfer_id"] == tid
+    assert svc.get_transfer(
+        tid, ("system", "batch"))["transfer_id"] == tid
+    # Unrelated customer: same 404 shape as a missing transfer, so
+    # transfer IDs cannot be probed (api-spec section 1).
+    with pytest.raises(BankError) as denied:
+        svc.get_transfer(tid, ("customer", unrelated["customer_id"]))
+    with pytest.raises(BankError) as missing:
+        svc.get_transfer(999999, ("customer", 1))
+    assert denied.value.status == missing.value.status == 404
+    assert denied.value.code == missing.value.code == "NOT_FOUND"
+    assert denied.value.message == missing.value.message
+    # Anonymous is 401; a non-customer mandate role is 403.
+    with pytest.raises(BankError) as exc:
+        svc.get_transfer(tid, None)
+    assert exc.value.status == 401
+    assert exc.value.code == "UNAUTHENTICATED"
+    with pytest.raises(BankError) as exc:
+        svc.get_transfer(tid, ("tpp", "tpp-full-demo"))
+    assert exc.value.status == 403
+    # External transfer: no creditor account, debtor side only.
+    ext, _ = svc.external_transfer(mine[0]["account_id"], EXT_IBAN, "X",
+                                   500, "ext", ("customer", 1),
+                                   "read-2", "c")
+    assert svc.get_transfer(
+        ext["transfer_id"], ("customer", 1))["state"] == "queued"
+    with pytest.raises(BankError) as exc:
+        svc.get_transfer(ext["transfer_id"],
+                         ("customer", other["customer_id"]))
+    assert exc.value.status == 404
+
+
+def test_get_transfer_api_owner_ops_ok_anon_401(app, svc):
+    # App level: demo auth only has lily/ops actors, so the
+    # unrelated-customer case is pinned at the service layer above.
+    mine = lily_accounts(app)
+    status, _, body = call(
+        app, "POST", "/api/v1/transfers/internal",
+        {"debtor_account_id": mine[0]["account_id"],
+         "creditor_account_id": mine[1]["account_id"],
+         "amount_minor": 700}, {**LILY, "Idempotency-Key": "read-api"})
+    tid = json.loads(body)["transfer_id"]
+    for headers in (LILY, OPS):
+        status, _, body = call(app, "GET", f"/api/v1/transfers/{tid}",
+                               headers=headers)
+        assert status == 200
+        assert json.loads(body)["transfer_id"] == tid
+    status, _, body = call(app, "GET", f"/api/v1/transfers/{tid}")
+    assert status == 401
+    assert json.loads(body)["error"]["code"] == "UNAUTHENTICATED"
+    # Missing transfer for a logged-in owner: same 404 shape.
+    status, _, body = call(app, "GET", "/api/v1/transfers/999999",
+                           headers=LILY)
+    assert status == 404
+    assert json.loads(body)["error"]["code"] == "NOT_FOUND"
+
+
+# ---- follow-up: standing-order run-due is ops/system only -----------
+
+def test_run_due_requires_ops_or_system(app, svc):
+    from datetime import date
+    mine = lily_accounts(app)
+    today = date.today().isoformat()  # seeded rent is due today
+    # Customer denied on every surface, with no side effects.
+    status, _, body = call(app, "POST",
+                           "/api/v1/standing-orders/run-due",
+                           {"business_date": today}, LILY)
+    assert status == 403
+    assert json.loads(body)["error"]["code"] == "FORBIDDEN"
+    status, _, _ = call(app, "POST", "/api/v1/standing-orders/run-due",
+                        {"business_date": today})
+    assert status == 401  # anonymous
+    status, _, body = call(
+        app, "POST", "/standing-orders", headers=LILY,
+        form={"action": "run-due", "business_date": today})
+    assert status == 200  # form re-renders with the error
+    assert b"FORBIDDEN" in body
+    with pytest.raises(BankError) as exc:
+        svc.run_due_standing_orders(today, ("customer", 1), "c")
+    assert exc.value.status == 403
+    assert exc.value.code == "FORBIDDEN"
+    with pytest.raises(BankError) as exc:
+        svc.run_due_standing_orders(today, None, "c")
+    assert exc.value.status == 401
+    # Nothing executed: rent still due, balance untouched.
+    assert svc.balance(mine[0]["account_id"]) == 250000
+    assert svc.standing_order_executions() == []
+    # System actor (scheduler) runs the seeded rent.
+    summary = svc.run_due_standing_orders(
+        today, ("system", "standing-orders"), "c")
+    assert summary["executed"] == 1 and summary["failed"] == 0
+    assert svc.balance(mine[0]["account_id"]) == 250000 - 85050
+    # Ops actor via the API runs a newly-due order.
+    svc.create_standing_order(1, mine[0]["account_id"], 1000, "weekly",
+                              today, ("customer", 1), "c",
+                              creditor_id=mine[1]["account_id"])
+    status, _, body = call(app, "POST",
+                           "/api/v1/standing-orders/run-due",
+                           {"business_date": today}, OPS)
+    assert status == 200
+    assert json.loads(body)["executed"] == 1
+    assert svc.balance(mine[1]["account_id"]) == 1000000 + 1000
+    assert svc.trial_balance() == 0

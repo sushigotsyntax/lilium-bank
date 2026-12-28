@@ -29,7 +29,7 @@ the same date never double-pays — executions are idempotent per period.</p>
 <td class="mono">SO-{{ o.standing_order_id }}</td>
 <td>{{ o.creditor_name or "Own account" }}{% if o.creditor_iban %}<br><span class="mono">{{ o.creditor_iban }}</span>{% endif %}
 {% if o.remittance_information %}<br><span class="mono">{{ o.remittance_information }}</span>{% endif %}</td>
-<td class="num">{{ o.amount_minor|eur }}</td>
+<td class="num">{{ o.amount_minor|money(o.currency) }}</td>
 <td>{{ o.frequency|upper }}</td>
 <td class="mono">{{ o.next_scheduled_date }}{% if o.attempts_for_period %}<br>retry {{ o.attempts_for_period }}/2 on {{ o.next_attempt_date }}{% endif %}</td>
 <td class="mono">{{ o.end_date or "—" }}</td>
@@ -59,7 +59,7 @@ the same date never double-pays — executions are idempotent per period.</p>
 <input type="hidden" name="action" value="create">
 <div class="form-grid">
 <label>Debtor account<select name="debtor">{% for a in accounts %}
-<option value="{{ a.account_id }}">{{ a.account_type|upper }} · {{ a.iban }} · {{ a.balance.amount_minor|eur }}</option>{% endfor %}</select></label>
+<option value="{{ a.account_id }}">{{ a.account_type|upper }} · {{ a.iban }} · {{ a.balance.amount_minor|money(a.currency) }}</option>{% endfor %}</select></label>
 <label>Kind<select name="kind" id="so-kind">
 <option value="external">EXTERNAL CREDITOR · FEE €0.50</option>
 <option value="internal">INTERNAL ACCOUNT</option></select></label>

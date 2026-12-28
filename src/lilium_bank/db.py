@@ -7,11 +7,11 @@ from contextlib import contextmanager
 SCHEMA="""
 CREATE TABLE IF NOT EXISTS customer(customer_id INTEGER PRIMARY KEY,customer_number TEXT UNIQUE,legal_name TEXT,email TEXT,status TEXT,kyc_status TEXT,created_at TEXT);
 CREATE TABLE IF NOT EXISTS kyc_check(kyc_check_id INTEGER PRIMARY KEY,customer_id INTEGER,check_type TEXT,result TEXT,evidence_reference TEXT,decided_by TEXT,decided_at TEXT);
-CREATE TABLE IF NOT EXISTS account(account_id INTEGER PRIMARY KEY,account_number TEXT UNIQUE,iban TEXT UNIQUE,bic TEXT DEFAULT 'LILMDEFFXXX',account_type TEXT,currency TEXT,status TEXT,overdraft_limit_minor INTEGER DEFAULT 0,opened_at TEXT);
+CREATE TABLE IF NOT EXISTS account(account_id INTEGER PRIMARY KEY,account_number TEXT UNIQUE,iban TEXT UNIQUE,bic TEXT DEFAULT 'LILMDEFFXXX',account_type TEXT,currency TEXT,status TEXT,overdraft_limit_minor INTEGER DEFAULT 0,opened_at TEXT,sort_code TEXT);
 CREATE TABLE IF NOT EXISTS account_holder(account_id INTEGER,customer_id INTEGER,role TEXT,PRIMARY KEY(account_id,customer_id));
 CREATE TABLE IF NOT EXISTS journal_entry(entry_id INTEGER PRIMARY KEY,entry_type TEXT,value_date TEXT,booking_timestamp TEXT,correlation_id TEXT,reverses_entry_id INTEGER,narrative TEXT);
 CREATE TABLE IF NOT EXISTS posting(posting_id INTEGER PRIMARY KEY,entry_id INTEGER,account_id INTEGER,amount_minor INTEGER,currency TEXT,sequence_no INTEGER,UNIQUE(entry_id,sequence_no));
-CREATE TABLE IF NOT EXISTS transfer(transfer_id INTEGER PRIMARY KEY,transfer_type TEXT,debtor_account_id INTEGER,creditor_account_id INTEGER,creditor_iban TEXT,creditor_name TEXT,amount_minor INTEGER,fee_minor INTEGER DEFAULT 0,currency TEXT,remittance_information TEXT,end_to_end_reference TEXT,state TEXT,reason_code TEXT,journal_entry_id INTEGER,reverses_transfer_id INTEGER,correlation_id TEXT,created_at TEXT);
+CREATE TABLE IF NOT EXISTS transfer(transfer_id INTEGER PRIMARY KEY,transfer_type TEXT,debtor_account_id INTEGER,creditor_account_id INTEGER,creditor_iban TEXT,creditor_name TEXT,amount_minor INTEGER,fee_minor INTEGER DEFAULT 0,currency TEXT,remittance_information TEXT,end_to_end_reference TEXT,state TEXT,reason_code TEXT,journal_entry_id INTEGER,reverses_transfer_id INTEGER,correlation_id TEXT,created_at TEXT,fx_mid_rate TEXT,fx_customer_rate TEXT,fx_spread_bps INTEGER,converted_amount_minor INTEGER,converted_currency TEXT,spread_minor INTEGER);
 CREATE TABLE IF NOT EXISTS idempotency_key(actor_id TEXT,idempotency_key TEXT,request_hash TEXT,transfer_id INTEGER,created_at TEXT,PRIMARY KEY(actor_id,idempotency_key));
 CREATE TABLE IF NOT EXISTS standing_order(standing_order_id INTEGER PRIMARY KEY,customer_id INTEGER,debtor_account_id INTEGER,creditor_account_id INTEGER,creditor_iban TEXT,creditor_name TEXT,amount_minor INTEGER,currency TEXT,remittance_information TEXT,frequency TEXT,anchor_day INTEGER,start_date TEXT,end_date TEXT,next_scheduled_date TEXT,next_attempt_date TEXT,attempts_for_period INTEGER DEFAULT 0,status TEXT,created_at TEXT,updated_at TEXT,cancelled_at TEXT);
 CREATE TABLE IF NOT EXISTS standing_order_execution(execution_id INTEGER PRIMARY KEY,standing_order_id INTEGER,scheduled_date TEXT,attempt_date TEXT,attempt_no INTEGER,status TEXT,reason_code TEXT,detail TEXT,transfer_id INTEGER,created_at TEXT);
@@ -36,6 +36,22 @@ class SqliteRepository:
         self.lock=threading.RLock();self._txn_depth=0
         self.conn.execute("PRAGMA busy_timeout=5000")
         self.conn.executescript(SCHEMA)
+        # Additive migrations for databases created by earlier slices
+        # (CREATE TABLE IF NOT EXISTS never adds columns): GBP/FX
+        # columns arrive without wiping demo data.
+        for table,column,decl in [
+                ("account","sort_code","TEXT"),
+                ("transfer","fx_mid_rate","TEXT"),
+                ("transfer","fx_customer_rate","TEXT"),
+                ("transfer","fx_spread_bps","INTEGER"),
+                ("transfer","converted_amount_minor","INTEGER"),
+                ("transfer","converted_currency","TEXT"),
+                ("transfer","spread_minor","INTEGER")]:
+            cols=[r[1] for r in self.conn.execute(
+                f"PRAGMA table_info({table})")]
+            if column not in cols:
+                self.conn.execute(
+                    f"ALTER TABLE {table} ADD COLUMN {column} {decl}")
     @contextmanager
     def transaction(self):
         """One atomic unit of work. The outermost block takes

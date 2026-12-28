@@ -202,6 +202,26 @@ no scheme conformance.
   extract/postings contract; idempotent per business date —
   ADR 0007, docs/eod-batch.md.)
 
+### 3.9 Multi-currency: GBP accounts and FX (slice 6)
+
+- **LIL-FR-32 (built 28 Dec 2026, v0.6.0)** Accounts shall carry an
+  explicit currency, EUR or GBP. A GBP account has a sort code,
+  8-digit account number and GB IBAN; opening supports both
+  currencies under the existing role/ownership rules and refuses
+  unsupported currencies. Lily Luu is seeded with a GBP current
+  account (£1,200) beside her EUR current/savings.
+- **LIL-FR-33 (built 28 Dec 2026, v0.6.0)** A customer shall be able
+  to convert between own EUR and GBP accounts at a visible rate:
+  deterministic demo mid EURGBP 0.8500 (synthetic, labelled not
+  market data), 0.5% spread on the customer rate, no separate fee.
+  Quote before execution shows mid rate, customer rate, spread and
+  converted amount. Postings balance per currency (FX position +
+  spread-income internal accounts); rounding is half-up to minor
+  units with the residual in spread income. Internal transfers and
+  standing orders are same-currency only; external payments and
+  Open Banking PIS remain EUR-only and refuse GBP clearly. Trial
+  balance is reported per currency. Detail: ADR 0008.
+
 ## 4. Non-functional requirements
 
 - **LIL-NFR-01 Security.** Passwords (where demo users exist) hashed with a

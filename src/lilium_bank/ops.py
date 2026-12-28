@@ -29,7 +29,10 @@ AGEING_BUCKETS = [(0, 1, "0-1"), (2, 3, "2-3"), (4, 7, "4-7"),
                   (8, 30, "8-30"), (31, None, "31+")]
 STALE_QUEUED_DAYS = 7
 INTERNAL_ACCOUNTS = ["INT-EQUITY", "INT-SUSPENSE", "INT-SETTLEMENT",
-                     "INT-FEE-INCOME", "INT-INTEREST-EXPENSE"]
+                     "INT-FEE-INCOME", "INT-INTEREST-EXPENSE",
+                     "INT-EQUITY-GBP", "INT-FX-POSITION-EUR",
+                     "INT-FX-POSITION-GBP", "INT-FX-INCOME-EUR",
+                     "INT-FX-INCOME-GBP"]
 
 
 def ageing_bucket(age_days):
@@ -49,6 +52,7 @@ class OpsReports:
                     "balance_minor": None, "seeded": False}
         return {"account_number": number,
                 "account_id": row["account_id"],
+                "currency": row["currency"],
                 "balance_minor": self.balance(row["account_id"]),
                 "seeded": True}
 
@@ -65,17 +69,22 @@ class OpsReports:
             "ELSE 0 END),0) debits, COUNT(*) postings FROM posting")
         entries = self.repo.one(
             "SELECT COUNT(*) n FROM journal_entry")["n"]
+        # Unbalanced is per entry AND per currency (slice 6): an FX
+        # entry nets to a non-zero total across currencies by design,
+        # so the check groups by currency.
         unbalanced = [dict(r) for r in self.repo.all(
-            "SELECT entry_id, SUM(amount_minor) total_minor, "
-            "COUNT(*) posting_count FROM posting GROUP BY entry_id "
-            "HAVING SUM(amount_minor) != 0 ORDER BY entry_id")]
+            "SELECT entry_id, currency, SUM(amount_minor) total_minor, "
+            "COUNT(*) posting_count FROM posting "
+            "GROUP BY entry_id, currency "
+            "HAVING SUM(amount_minor) != 0 ORDER BY entry_id, currency")]
+        by_currency = self.trial_balance_by_currency()
         trial_balance = {
             "net_minor": totals["net"],
             "total_credits_minor": totals["credits"],
             "total_debits_minor": totals["debits"],
-            "balanced": totals["net"] == 0
-                        and totals["credits"] == totals["debits"]
+            "balanced": all(v == 0 for v in by_currency.values())
                         and not unbalanced,
+            "by_currency_minor": by_currency,
             "journal_entry_count": entries,
             "posting_count": totals["postings"],
             "unbalanced_journal_entries": unbalanced,
@@ -212,7 +221,7 @@ class OpsReports:
             "screen": "SCR-OPS-01",
             "as_of": as_of.isoformat(),
             "generated_at": now(),
-            "currency": "EUR",
+            "currencies": sorted(by_currency),
             "healthy": not exceptions and trial_balance["balanced"],
             "trial_balance": trial_balance,
             "internal_accounts": internal,

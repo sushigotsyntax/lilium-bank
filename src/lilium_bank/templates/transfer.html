@@ -1,23 +1,24 @@
 {% extends "base.html" %}{% block nav_transfer %}on{% endblock %}{% block body %}
 <div class="screen-head"><h1>Transfer Ops</h1><span class="code">SCR-XFER-01</span>
-<span class="right">external fee is a visible €0.50 posting</span></div>
+<span class="right">external fee €0.50 posting · FX demo mid EURGBP 0.8500, 0.5% spread, no fee</span></div>
 {% if error %}<p class="err">REJECTED — {{ error }}</p>{% endif %}
 {% if result %}<p class="ok">TRANSFER #{{ result.transfer_id }} · <span class="st {{ result.state }}">{{ result.state|upper }}</span>
-· {{ result.amount.amount_minor|eur }}{% if result.fee_minor %} · fee {{ result.fee_minor|eur }}{% endif %}
+· {{ result.amount.amount_minor|money(result.currency) }}{% if result.converted_amount %} → {{ result.converted_amount.amount_minor|money(result.converted_currency) }} at {{ result.fx.customer_rate }} (mid {{ result.fx.mid_rate }}, spread {{ result.fx.spread.amount_minor|money(result.converted_currency) }}, no fee){% endif %}{% if result.fee_minor %} · fee {{ result.fee_minor|money(result.currency) }}{% endif %}
 · ref {{ result.end_to_end_reference }}</p>{% endif %}
 <form class="panel" method="post" action="/transfer">
 <input type="hidden" name="idem" value="{{ idem }}">
 <div class="form-grid">
 <label>Debtor account<select name="debtor">{% for a in accounts %}
-<option value="{{ a.account_id }}">{{ a.account_type|upper }} · {{ a.iban }} · {{ a.balance.amount_minor|eur }}</option>{% endfor %}</select></label>
+<option value="{{ a.account_id }}">{{ a.account_type|upper }} · {{ a.iban }} · {{ a.balance.amount_minor|money(a.currency) }}</option>{% endfor %}</select></label>
 <label>Transfer type<select name="kind">
 <option value="internal">INTERNAL (own Lilium account)</option>
-<option value="external">EXTERNAL SEPA-STYLE · FEE €0.50</option></select></label>
+<option value="external">EXTERNAL SEPA-STYLE · FEE €0.50</option>
+<option value="fx">FX CONVERSION EUR⇄GBP · 0.5% SPREAD, NO FEE</option></select></label>
 <label>Creditor account (internal)<select name="creditor">{% for a in accounts %}
 <option value="{{ a.account_id }}">{{ a.account_type|upper }} · {{ a.iban }}</option>{% endfor %}</select></label>
 <label>Creditor name (external)<input name="creditor_name"></label>
 <label>Creditor IBAN (external)<input name="creditor_iban" placeholder="DE89370400440532013000"></label>
-<label>Amount (EUR, e.g. 12.34)<input name="amount" inputmode="decimal" placeholder="12.34" required></label>
+<label>Amount (debtor currency, e.g. 12.34)<input name="amount" inputmode="decimal" placeholder="12.34" required></label>
 <label>Remittance information<input name="remittance"></label>
 </div>
 <p class="mono">Idempotency-Key: {{ idem }} — resubmitting this form replays, never double-posts.</p>

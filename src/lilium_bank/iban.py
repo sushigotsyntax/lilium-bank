@@ -14,3 +14,10 @@ def make_de_iban(account_number):
     bban="70123456"+str(account_number).zfill(10)[-10:]
     check=98-(int(_numeric(bban+"DE00"))%97)
     return f"DE{check:02d}{bban}"
+GB_SORT_CODE="12-34-56"  # fictional demo sort code (synthetic)
+def make_gb_iban(account_number,sort_code=GB_SORT_CODE):
+    """GB IBAN: fictional bank identifier LILM + 6-digit sort code +
+    8-digit account number (22 chars, ISO 13616 mod-97)."""
+    bban="LILM"+"".join(str(sort_code).split("-"))+str(account_number).zfill(8)[-8:]
+    check=98-(int(_numeric(bban+"GB00"))%97)
+    return f"GB{check:02d}{bban}"

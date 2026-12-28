@@ -72,10 +72,15 @@ policy, held-transfer release, audit search, trial-balance report.
    trial-balance report) over a fixed-width file contract, golden-file
    tests. See docs/eod-batch.md, ADR 0007. (COBOL removed from the
    stack same day by Manvi's decision.)
-3. **Cards** (LIL-FR-28): issuance, authorisation holds, clearing.
-4. **Loans** (LIL-FR-29): disbursement, schedule, interest accrual —
+3. **GBP accounts + FX conversion** (LIL-FR-32/33): **built
+   28 Dec 2026 (v0.6.0)** — Manvi's pick over direct debits/cards/
+   loans. Sort-code + GB IBAN accounts, deterministic demo mid
+   EURGBP 0.8500 with 0.5% spread and no fee, per-currency balanced
+   postings and trial balance. See ADR 0008.
+4. **Cards** (LIL-FR-28): issuance, authorisation holds, clearing.
+5. **Loans** (LIL-FR-29): disbursement, schedule, interest accrual —
    interest method decision required first.
-5. **Direct debits** (LIL-FR-24): pain.008-shaped mandates, MXscope rules
+6. **Direct debits** (LIL-FR-24): pain.008-shaped mandates, MXscope rules
    as validation reference.
 
 Each later module gets its own requirements refinement and ADR before code,

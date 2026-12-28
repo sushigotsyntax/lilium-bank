@@ -278,10 +278,14 @@ class EodBatch:
     """Mixed into BankService; uses repo/balance/post_entry/audit."""
 
     def _batch_accounts(self):
+        # EUR products only (slice 6): the monthly fee and savings
+        # interest are EUR-denominated and the fixed-width extract
+        # carries no currency field, so GBP accounts are excluded
+        # rather than charged a EUR fee against a GBP balance.
         rows = self.repo.all(
             "SELECT * FROM account WHERE account_type IN "
             "('current','savings') AND status IN ('open','frozen') "
-            "ORDER BY account_id")
+            "AND currency='EUR' ORDER BY account_id")
         return [{**dict(r), "balance_minor": self.balance(r["account_id"])}
                 for r in rows]
 

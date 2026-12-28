@@ -132,7 +132,7 @@ def test_consent_flow_and_ais_balances_from_ledger(app, svc):
                               headers={**auth, "Consent-ID": cid})
     assert status == 200
     accounts = payload["accounts"]
-    assert [a["ownerName"] for a in accounts] == ["Lily Luu", "Lily Luu"]
+    assert [a["ownerName"] for a in accounts] == ["Lily Luu"] * 3  # EUR current/savings + GBP (slice 6)
     assert all(a["bic"] == "LILMDEFFXXX" for a in accounts)
     rid = accounts[0]["resourceId"]
     status, _, payload = call(app, "GET", f"{BASE}/accounts/{rid}/balances",

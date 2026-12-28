@@ -17,10 +17,10 @@
 <th class="num">Derived balance</th><th class="num">Available</th><th class="num">Overdraft limit</th></tr></thead>
 <tbody>{% for a in accounts %}<tr>
 <td class="mono"><a href="/accounts/{{ a.account_id }}">{{ a.account_number }}</a></td>
-<td>{{ a.account_type|upper }}</td><td class="mono">{{ a.iban }}</td>
+<td>{{ a.account_type|upper }} · {{ a.currency }}{% if a.sort_code %} · {{ a.sort_code }}{% endif %}</td><td class="mono">{{ a.iban }}</td>
 <td><span class="st {{ a.status }}">{{ a.status|upper }}</span></td>
-<td class="num">{{ a.balance.amount_minor|eur }}</td>
-<td class="num">{{ a.available_balance.amount_minor|eur }}</td>
-<td class="num">{{ a.overdraft_limit_minor|eur }}</td></tr>{% endfor %}</tbody></table></div></div>
+<td class="num">{{ a.balance.amount_minor|money(a.currency) }}</td>
+<td class="num">{{ a.available_balance.amount_minor|money(a.currency) }}</td>
+<td class="num">{{ a.overdraft_limit_minor|money(a.currency) }}</td></tr>{% endfor %}</tbody></table></div></div>
 <p><a class="btn" href="/transfer">F6 · TRANSFER OPS →</a></p>
 {% endif %}{% endblock %}

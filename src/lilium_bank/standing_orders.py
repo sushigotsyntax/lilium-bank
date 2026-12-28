@@ -118,13 +118,26 @@ class StandingOrders:
         if end is not None and end < start:
             raise BankError("VALIDATION_FAILED",
                             "End date must not be before start date.", 400)
-        self.account(debtor_id)
+        debtor = self.account(debtor_id)
         if creditor_id is not None:
             if creditor_id == debtor_id:
                 raise BankError("VALIDATION_FAILED",
                                 "Debtor and creditor accounts differ.", 400)
-            self.account(creditor_id)
+            creditor = self.account(creditor_id)
+            if creditor["currency"] != debtor["currency"]:
+                raise BankError(
+                    "CURRENCY_MISMATCH",
+                    "Standing orders are same-currency only "
+                    f"({debtor['currency']} -> {creditor['currency']} "
+                    "would need an FX conversion each period, which "
+                    "standing orders do not do).", 422)
         else:
+            if debtor["currency"] != "EUR":
+                raise BankError(
+                    "CURRENCY_NOT_SUPPORTED",
+                    "External standing orders are EUR SEPA-style only; "
+                    "GBP sort-code payments are not supported yet.",
+                    422)
             if not creditor_name:
                 raise BankError("VALIDATION_FAILED",
                                 "creditor_name is required for an external "
@@ -144,6 +157,7 @@ class StandingOrders:
         end = parse_date(end_date, "end_date") if end_date else None
         self._validate_so(debtor_id, creditor_id, creditor_iban,
                           creditor_name, amount_minor, frequency, start, end)
+        so_currency = self.account(debtor_id)["currency"]
         # Service-layer ownership, as for transfers: a customer actor
         # creates orders only for themselves, debiting their own account.
         self._check_debtor_owner(actor, debtor_id)
@@ -159,10 +173,10 @@ class StandingOrders:
                 "currency,remittance_information,frequency,anchor_day,"
                 "start_date,end_date,next_scheduled_date,next_attempt_date,"
                 "attempts_for_period,status,created_at,updated_at) "
-                "VALUES(?,?,?,?,?,?,'EUR',?,?,?,?,?,?,?,0,'active',?,?)",
+                "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,'active',?,?)",
                 (customer_id, debtor_id, creditor_id,
                  "".join(str(creditor_iban).split()).upper() if creditor_iban else None,
-                 creditor_name, amount_minor, remittance, frequency, start.day,
+                 creditor_name, amount_minor, so_currency, remittance, frequency, start.day,
                  start.isoformat(), end.isoformat() if end else None,
                  start.isoformat(), start.isoformat(), now(), now()))
             so_id = cur.lastrowid
@@ -283,7 +297,16 @@ class StandingOrders:
         Catch-up is sequential per period, so advancing the demo clock by
         a month executes each missed period in order. Returns a summary
         with one entry per attempt made in this run.
+
+        Batch action: ``actor`` must be ("ops", ...) or
+        ("system", ...) -- enforced here in the service layer so the
+        REST route, the web action and any wrapper/scheduler share
+        one check. A customer actor is 403 FORBIDDEN (anonymous 401)
+        and nothing executes. Individual executions still post under
+        the ("system", "standing-orders") mandate below.
         """
+        from .service import require_ops_or_system_actor
+        require_ops_or_system_actor(actor)
         biz = parse_date(business_date, "business_date")
         results = []
         due_ids = [r["standing_order_id"] for r in self.repo.all(

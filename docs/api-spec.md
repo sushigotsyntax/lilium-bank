@@ -27,6 +27,17 @@
   form, this API and any wrapper over the service share one check; ops
   is exempt (as on account reads), and the standing-order batch
   (`system`) and SCA-authorised PIS (`tpp`) act under their own mandates.
+  Transfer reads follow the same rule (`BankService.get_transfer`): a
+  customer reads only transfers where they hold the debtor or creditor
+  account, ops/system read any, and an unrelated customer gets the
+  identical `404 NOT_FOUND` shape as a missing transfer — 404, not 403,
+  so transfer IDs cannot be probed for existence (the same choice as
+  account, customer and standing-order reads). Batch execution is the
+  opposite shape: `POST /api/v1/standing-orders/run-due` (and the web
+  action) requires an ops or system actor, enforced in the service
+  layer (`run_due_standing_orders`); a customer is `403 FORBIDDEN`
+  because the route's existence is not a secret, only its use is
+  restricted. Anonymous is 401 on both.
 - Transfers are atomic: ownership, idempotency, balance check, journal
   postings, fee, transfer row and audit commit or roll back together
   (`BEGIN IMMEDIATE`), so concurrent transfers serialise and cannot
@@ -75,11 +86,11 @@ Catalogue (initial): `VALIDATION_FAILED`, `UNAUTHENTICATED`, `FORBIDDEN`,
 | `POST /api/v1/customers` | Register customer | Ops role; starts KYC `pending` |
 | `GET /api/v1/customers/{id}` | Customer detail incl. KYC state | Self or ops/auditor |
 | `POST /api/v1/customers/{id}/kyc-decisions` | Record KYC decision | Ops; writes `kyc_check` + audit |
-| `POST /api/v1/accounts` | Open account | Verified customers only (LIL-FR-03). A customer opens only for themselves with the default no-overdraft limit; opening for someone else or granting an arranged overdraft is ops-only, capped at `overdraft_limit_minor` 500000 (€5,000, BR-03) |
+| `POST /api/v1/accounts` | Open account | Verified customers only (LIL-FR-03). A customer opens only for themselves with the default no-overdraft limit; opening for someone else or granting an arranged overdraft is ops-only, capped at `overdraft_limit_minor` 500000 (€5,000, BR-03). `currency` EUR (default) or GBP (sort code + GB IBAN); other currencies refused |
 | `GET /api/v1/accounts` | List own accounts with derived + available balance | Explains difference when holds exist |
 | `GET /api/v1/accounts/{id}` | Account detail, IBAN, BIC `LILMDEFFXXX` | |
 | `POST /api/v1/transfers/internal` | Create internal transfer | Idempotency-Key required; 201 with posting refs |
-| `GET /api/v1/transfers/{id}` | Transfer detail incl. state, reason, journal entry | |
+| `GET /api/v1/transfers/{id}` | Transfer detail incl. state, reason, journal entry | Debtor/creditor account holder, or ops/system; unrelated customer gets the same 404 as missing (service layer) |
 | `GET /api/v1/accounts/{id}/postings` | Posting history, paginated | Cursor pagination, stable ordering |
 
 ### Slice 2 — external transfers and statements
@@ -103,7 +114,7 @@ Catalogue (initial): `VALIDATION_FAILED`, `UNAUTHENTICATED`, `FORBIDDEN`,
 | `GET /api/v1/standing-orders` / `GET …/{id}` | List / get + execution history | |
 | `PATCH …/{id}` | Amend amount/creditor/frequency/end | Active orders only; 409 otherwise |
 | `DELETE …/{id}` / `POST …/{id}/cancel` | Cancel | Cancellation is a state, not a delete |
-| `POST /api/v1/standing-orders/run-due` | Batch execution for a business date | Demo clock; idempotent per period; AM04 retries next business day ×2 then period skipped |
+| `POST /api/v1/standing-orders/run-due` | Batch execution for a business date | Ops/system role only (service layer; customer 403, anonymous 401 — same for the web action); demo clock; idempotent per period; AM04 retries next business day ×2 then period skipped |
 | `GET /api/v1/audit?correlation_id=` | Audit search | Ops/auditor, read-only; not yet built |
 | `GET /api/v1/reports/reconciliation?as_of=` | Reconciliation report (alias `/api/v1/ops/reconciliation`) | LIL-FR-13/27, ops role; SCR-OPS-01 |
 | `GET /api/v1/reports/trial-balance?as_of=` | Trial-balance subset + internal accounts | LIL-FR-13, ops role |
@@ -123,6 +134,23 @@ funds-confirmations. Errors on this surface are Berlin-style
 strings (floats refused), and PIS posts through the core ledger on SCA
 approval. Full contract, lifecycle and honest scope:
 [open-banking.md](open-banking.md), ADR 0006.
+
+### Slice 6 — GBP accounts + FX conversion (built 28 Dec 2026, LIL-FR-32/33)
+
+| Method & path | Purpose | Notes |
+| --- | --- | --- |
+| `GET /api/v1/fx/quote?from_currency=&to_currency=&amount_minor=` | FX quote | Demo mid EURGBP 0.8500 (synthetic, labelled), 0.5% spread, no fee; returns mid/customer rate, mid value, converted amount, spread — minor-unit exact, half-up |
+| `POST /api/v1/transfers/fx` | Convert between own EUR/GBP accounts | Idempotency-Key required; ownership/funds in service layer; response carries `converted_amount` + `fx` (rates, spread, fee 0); postings balance per currency |
+
+Currency guards: internal transfers and standing orders are
+same-currency only (`422 CURRENCY_MISMATCH`); external transfers and
+external standing orders from a GBP account are
+`422 CURRENCY_NOT_SUPPORTED` (EUR SEPA only; GBP sort-code payments
+not yet built); Open Banking PIS/funds-confirmation refuse non-EUR
+debtors with a Berlin-style format error, while AIS lists GBP
+accounts with GBP balances. Health and reconciliation report
+`trial_balance_by_currency_minor` / `by_currency_minor`. Detail:
+ADR 0008.
 
 ### Later modules (sketch only)
 

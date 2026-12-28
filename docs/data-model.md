@@ -62,7 +62,8 @@ decision, this table proves how it got there.
 ### account
 `account_id` PK, `account_number` unique, `iban` unique (nullable for
 internal accounts), `bic` default `LILMDEFFXXX`, `account_type`
-(`current|savings|internal`), `currency`, `status`
+(`current|savings|internal`), `currency` (`EUR|GBP`, slice 6),
+`sort_code` (GBP accounts only), `status`
 (`open|frozen|closed`), `overdraft_limit_minor` default 0,
 `opened_at`, `closed_at`. No balance column (see §1.2).
 
@@ -85,7 +86,8 @@ documented everywhere, tested), `currency`, `sequence_no` within entry.
 Unique (`entry_id`, `sequence_no`). Insert-only.
 
 ### transfer
-`transfer_id` PK, `transfer_type` (`internal|external_sepa`),
+`transfer_id` PK, `transfer_type`
+(`internal|external_sepa|fx_conversion`),
 `debtor_account_id` FK, `creditor_account_id` FK nullable (internal),
 `creditor_iban`, `creditor_name` (external), `amount_minor`, `currency`,
 `remittance_information`, `end_to_end_reference`, `state`
@@ -139,12 +141,16 @@ Named here so slice-1 naming does not collide with them later.
 
 ## 4. Key constraints and invariants
 
-- Σ postings per journal entry = 0, enforced by the PL/SQL posting
+- Σ postings per journal entry **per currency** = 0, enforced by the PL/SQL posting
   procedure and a deferred validation (Oracle: compound trigger or
   procedure-only write path with revoked direct inserts — slice-1 decision,
   recorded in ADR 0002 follow-up). SQLite adapter: equivalent trigger.
-- Posting currency = account currency = entry currency. Cross-currency
-  entries are impossible until FX is a designed feature.
+- Posting currency = account currency. Since slice 6 (ADR 0008) an
+  entry may span currencies (FX conversion) but must balance to zero
+  **within each currency**; FX rows additionally carry
+  `fx_mid_rate`, `fx_customer_rate`, `fx_spread_bps`,
+  `converted_amount_minor`, `converted_currency`, `spread_minor`
+  (rates as decimal strings, never floats).
 - `amount_minor <> 0` on postings; transfer amounts `> 0`.
 - IBAN uniqueness; account number uniqueness; customer number uniqueness.
 - Closed accounts accept no postings (service check + trigger guard).

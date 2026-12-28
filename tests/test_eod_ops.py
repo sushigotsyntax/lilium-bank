@@ -48,9 +48,12 @@ def svc(app):
 
 
 def lily_accounts(app):
+    # EUR current + savings; the seeded GBP account (slice 6) is
+    # excluded from EOD and from these EUR-focused helpers.
     s, b = call(app, "GET", "/api/v1/accounts", headers=LILY)
     assert s == 200
-    return json.loads(b)["accounts"]
+    return [a for a in json.loads(b)["accounts"]
+            if a["currency"] == "EUR"]
 
 
 # ---- interest / fee rules -------------------------------------------------
@@ -269,7 +272,8 @@ def test_reconciliation_detects_unbalanced_entry(app, svc):
     assert report["trial_balance"]["net_minor"] == 777
     assert report["trial_balance"]["balanced"] is False
     assert report["trial_balance"]["unbalanced_journal_entries"] == [
-        {"entry_id": cur_id, "total_minor": 777, "posting_count": 1}]
+        {"entry_id": cur_id, "currency": "EUR",
+         "total_minor": 777, "posting_count": 1}]
     assert "unbalanced_journal_entry" in \
         [e["type"] for e in report["exceptions"]]
     assert report["healthy"] is False
